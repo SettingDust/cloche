@@ -25,19 +25,12 @@ gradlePlugin {
 repositories {
     exclusiveContent {
         forRepository {
-            maven("https://raw.githubusercontent.com/SettingDust/minecraft-codev/maven/")
+            maven("https://static-maven-hub.web.app/maven/")
         }
         filter {
             listOf("core", "forge", "fabric", "mixins", "runs", "access-widener", "remapper", "decompiler", "includes").forEach {
                 includeModule("net.msrandom", "minecraft-codev-$it")
             }
-        }
-    }
-    exclusiveContent {
-        forRepository {
-            maven("https://raw.githubusercontent.com/SettingDust/jvm-multiplatform/maven/")
-        }
-        filter {
             includeModule("net.msrandom", "classpath-api-stubs")
         }
     }
@@ -59,7 +52,7 @@ dependencies {
     implementation(group = "net.msrandom", name = "minecraft-codev-core", version = "0.1.0+terrarium.0.7.2")
     implementation(group = "net.msrandom", name = "minecraft-codev-forge", version = "0.1.1+terrarium.0.9.2")
     implementation(group = "net.msrandom", name = "minecraft-codev-fabric", version = "0.1.1+terrarium.0.7.2")
-    implementation(group = "net.msrandom", name = "minecraft-codev-mixins", version = "0.1.2+terrarium.0.6.0")
+    implementation(group = "net.msrandom", name = "minecraft-codev-mixins", version = "0.1.3+terrarium.0.6.0")
     implementation(group = "net.msrandom", name = "minecraft-codev-runs", version = "0.1.0+terrarium.0.7.2")
     implementation(group = "net.msrandom", name = "minecraft-codev-access-widener", version = "0.1.0+terrarium.0.6.3")
     implementation(group = "net.msrandom", name = "minecraft-codev-remapper", version = "0.1.0+terrarium.0.7.2")
