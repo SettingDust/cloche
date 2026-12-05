@@ -12,7 +12,7 @@ This Spec owns Cloche's Maven publication CI only. It does not own JVM or Codev 
 
 CI must cover every `MavenPublication` configured in the selected Cloche build, including publications created by applied plugins after project evaluation, and apply the publication, skip, and conflict rules below to each. The configured Gradle publication model is the source of truth; a fixed publication count, JAR glob, namespace copy, or list of only explicitly declared publications must not define completeness.
 
-The inspected local configuration implies the following baseline. These are source-derived observations, not an executed Gradle inventory. `V` denotes the publication's evaluated version; the current root `gradle.properties` supplies `group=earth.terrarium` and `version=0.1.0+terrarium.0.19.13`.
+The inspected local configuration implies the following baseline. These are source-derived observations, not an executed Gradle inventory. `V` denotes the publication's evaluated version; the current root `gradle.properties` supplies `group=earth.terrarium` and `version=0.1.1+terrarium.0.19.13`.
 
 | Project | Publication | Expected coordinates | Basis and content |
 | --- | --- | --- | --- |
