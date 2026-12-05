@@ -1,6 +1,16 @@
 # Cloche
 A general-purpose Minecraft Gradle plugin for all sorts of use-cases.
 
+## SettingDust fork
+
+This fork adds `stubFrom` to build a common API from the intersection of target APIs and exposes providers for target game JARs. It extends mixin pre-application across targets and adds target-wide Forge lookup paths for remapping.
+
+To resolve fork releases, add the following entry to `pluginManagement.repositories` in `settings.gradle.kts` for plugins, or to your dependency repositories for library artifacts. Keep your existing repositories for other dependencies.
+
+```kotlin
+maven("https://settingdust-maven.web.app/maven/")
+```
+
 Cloche functions in terms of targets, a target can have any Minecraft version or mod loader setup that you compile to, all within the same project.
 
 A plethora of easily configurable features, including but not limited to:

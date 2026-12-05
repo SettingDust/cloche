@@ -25,7 +25,7 @@ gradlePlugin {
 repositories {
     exclusiveContent {
         forRepository {
-            maven("https://static-maven-hub.web.app/maven/")
+            maven("https://settingdust-maven.web.app/maven/")
         }
         filter {
             listOf("core", "forge", "fabric", "mixins", "runs", "access-widener", "remapper", "decompiler", "includes").forEach {
