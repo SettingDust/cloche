@@ -1,0 +1,231 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "earth.terrarium",
+    "module": "cloche",
+    "version": "0.2.1+terrarium.0.19.13",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.8.2"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.jvm.version": 25,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "files": [
+        {
+          "name": "cloche-0.2.1+terrarium.0.19.13.jar",
+          "url": "cloche-0.2.1+terrarium.0.19.13.jar",
+          "size": 1311695,
+          "sha512": "756ab2ae59ca4a6a3d05e324681da2e987acedb507016d9ce03b516dfefb5cab9538d2086361b0c3993b52a4b4c371880c69f2013b2c81a508a5869206e2c22e",
+          "sha256": "a9fac186d266738e48dd304ed27fb455887f5503ae7b76fcde4bcf1836dd75f5",
+          "sha1": "8d5e7c9f67c9879db292feeef9908493558d5951",
+          "md5": "2b8ef1911afc3ff2465cac0425a75ab6"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.jvm.version": 25,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "net.msrandom",
+          "module": "minecraft-codev-core",
+          "version": {
+            "requires": "0.1.0+terrarium.0.7.2"
+          }
+        },
+        {
+          "group": "net.msrandom",
+          "module": "minecraft-codev-forge",
+          "version": {
+            "requires": "0.1.4+terrarium.0.9.2"
+          }
+        },
+        {
+          "group": "net.msrandom",
+          "module": "minecraft-codev-fabric",
+          "version": {
+            "requires": "0.1.1+terrarium.0.7.2"
+          }
+        },
+        {
+          "group": "net.msrandom",
+          "module": "minecraft-codev-mixins",
+          "version": {
+            "requires": "0.1.3+terrarium.0.6.0"
+          }
+        },
+        {
+          "group": "net.msrandom",
+          "module": "minecraft-codev-runs",
+          "version": {
+            "requires": "0.1.0+terrarium.0.7.2"
+          }
+        },
+        {
+          "group": "net.msrandom",
+          "module": "minecraft-codev-access-widener",
+          "version": {
+            "requires": "0.1.0+terrarium.0.6.3"
+          }
+        },
+        {
+          "group": "net.msrandom",
+          "module": "minecraft-codev-remapper",
+          "version": {
+            "requires": "0.1.0+terrarium.0.7.2"
+          }
+        },
+        {
+          "group": "net.msrandom",
+          "module": "minecraft-codev-decompiler",
+          "version": {
+            "requires": "0.1.0+terrarium.0.6.0"
+          }
+        },
+        {
+          "group": "net.msrandom",
+          "module": "minecraft-codev-includes",
+          "version": {
+            "requires": "0.1.0+terrarium.0.6.5"
+          }
+        },
+        {
+          "group": "net.msrandom",
+          "module": "class-extensions-gradle-plugin",
+          "version": {
+            "requires": "1.0.12"
+          }
+        },
+        {
+          "group": "net.msrandom",
+          "module": "jvm-virtual-source-sets",
+          "version": {
+            "requires": "1.3.6"
+          }
+        },
+        {
+          "group": "net.msrandom",
+          "module": "classpath-api-stubs",
+          "version": {
+            "requires": "0.1.0+terrarium.0.1.12"
+          }
+        },
+        {
+          "group": "net.peanuuutz.tomlkt",
+          "module": "tomlkt",
+          "version": {
+            "requires": "0.5.0"
+          }
+        },
+        {
+          "group": "org.apache.groovy",
+          "module": "groovy-toml",
+          "version": {
+            "requires": "5.0.2"
+          }
+        },
+        {
+          "group": "org.apache.commons",
+          "module": "commons-lang3",
+          "version": {
+            "requires": "3.18.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-gradle-plugin"
+        },
+        {
+          "group": "earth.terrarium",
+          "module": "cloche-models",
+          "version": {
+            "requires": "0.2.1+terrarium.0.19.13"
+          }
+        }
+      ],
+      "dependencyConstraints": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-gradle-plugin",
+          "version": {
+            "requires": "2.4.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "cloche-0.2.1+terrarium.0.19.13.jar",
+          "url": "cloche-0.2.1+terrarium.0.19.13.jar",
+          "size": 1311695,
+          "sha512": "756ab2ae59ca4a6a3d05e324681da2e987acedb507016d9ce03b516dfefb5cab9538d2086361b0c3993b52a4b4c371880c69f2013b2c81a508a5869206e2c22e",
+          "sha256": "a9fac186d266738e48dd304ed27fb455887f5503ae7b76fcde4bcf1836dd75f5",
+          "sha1": "8d5e7c9f67c9879db292feeef9908493558d5951",
+          "md5": "2b8ef1911afc3ff2465cac0425a75ab6"
+        }
+      ]
+    },
+    {
+      "name": "javadocElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "javadoc",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "cloche-0.2.1+terrarium.0.19.13-javadoc.jar",
+          "url": "cloche-0.2.1+terrarium.0.19.13-javadoc.jar",
+          "size": 261,
+          "sha512": "1487e5a20c9e4d74f298e07c42e96a61be11b7a768c3fbc199ee138cd68e1fc2267d1cfe3f11f288acc05df755315344d052cc5f6f751f126ab4fe1caa5125ea",
+          "sha256": "c6deada2fac53b8ea6523dbda77597b128006674616f140f04df23264c6d1aa3",
+          "sha1": "2ad14aed781c4a73ed4dbb421966d408a0a06686",
+          "md5": "f43436d6bec321290f6af228ad602604"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "cloche-0.2.1+terrarium.0.19.13-sources.jar",
+          "url": "cloche-0.2.1+terrarium.0.19.13-sources.jar",
+          "size": 95704,
+          "sha512": "848133e1f7117e8affb79823b870b2d92584e1e5ebd8d266e41497888dcdc16cd72e9edd47946f3d04a1c3edabb3b9d222529f2412f58b01b07eb720c42f1e5c",
+          "sha256": "4847b21b76a8171d8a89a96253ea1701af7fdf3c724016f9352430d5d4468439",
+          "sha1": "4242b60c080d6d9fa5627b3a9e32650269f4e852",
+          "md5": "0149b3cf27d27b7c87701b0aa566ff71"
+        }
+      ]
+    }
+  ]
+}
