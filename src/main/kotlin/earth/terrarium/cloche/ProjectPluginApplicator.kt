@@ -54,7 +54,7 @@ private fun Project.checkFlag(name: String) =
 
 fun applyToProject(target: Project) {
     val cloche = target.extensions.create("cloche", ClocheExtension::class)
-    target.dependencies.extensions.add(ClocheExtension::class.java, "clocheTargets", cloche)
+    target.dependencies.extensions.add(ClocheExtension::class.java, "cloche", cloche)
 
     target.apply<MinecraftCodevFabricPlugin<*>>()
     target.apply<MinecraftCodevForgePlugin<*>>()
