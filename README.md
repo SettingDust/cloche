@@ -5,7 +5,7 @@ A general-purpose Minecraft Gradle plugin for all sorts of use-cases.
 
 This fork adds `stubFrom` to build a common API from the intersection of target APIs and exposes providers for target game JARs. It extends mixin pre-application across targets and adds target-wide Forge lookup paths for remapping.
 
-To resolve fork releases, add the following entry to `pluginManagement.repositories` in `settings.gradle.kts` for plugins, or to your dependency repositories for library artifacts. Keep your existing repositories for other dependencies.
+To resolve fork releases, add the following entry to `pluginManagement.repositories` in `settings.gradle.kts` for plugins, or to your dependency repositories for library artifacts. Keep your existing repositories for other dependencies. Projects that compile Kotlin common targets also need this entry in their dependency repositories to resolve the forked Kotlin compiler plugin.
 
 ```kotlin
 maven("https://settingdust-maven.web.app/maven/")

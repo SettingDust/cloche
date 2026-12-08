@@ -325,12 +325,12 @@ class IncludeTargetIdentityTests {
         println("INCLUDE_WORKER JavaHome=${File(System.getProperty("java.home")).canonicalFile} TestKit=${GradleRunner::class.java.protectionDomain.codeSource.location}")
         val sources = mutableListOf<String>()
         val implementations = mapOf(
-            IncludedJarInfo::class.java to "minecraft-codev-includes-0.1.0+terrarium.0.6.5.jar",
-            IncludesJar::class.java to "minecraft-codev-includes-0.1.0+terrarium.0.6.5.jar",
-            IncludeTargetOrigin::class.java to "minecraft-codev-includes-0.1.0+terrarium.0.6.5.jar",
-            IncludeTargetSource::class.java to "minecraft-codev-includes-0.1.0+terrarium.0.6.5.jar",
-            ResolvedIncludeSource::class.java to "minecraft-codev-includes-0.1.0+terrarium.0.6.5.jar",
-            MinecraftCodevPlugin::class.java to "minecraft-codev-core-0.1.0+terrarium.0.7.2.jar",
+            IncludedJarInfo::class.java to "minecraft-codev-includes-0.1.1+terrarium.0.6.5.jar",
+            IncludesJar::class.java to "minecraft-codev-includes-0.1.1+terrarium.0.6.5.jar",
+            IncludeTargetOrigin::class.java to "minecraft-codev-includes-0.1.1+terrarium.0.6.5.jar",
+            IncludeTargetSource::class.java to "minecraft-codev-includes-0.1.1+terrarium.0.6.5.jar",
+            ResolvedIncludeSource::class.java to "minecraft-codev-includes-0.1.1+terrarium.0.6.5.jar",
+            MinecraftCodevPlugin::class.java to "minecraft-codev-core-0.1.1+terrarium.0.7.3.jar",
             Class.forName("net.msrandom.minecraftcodev.annotations.UnsafeForClient") to "side-annotations-1.0.1.jar",
         )
         implementations.forEach { (type, expected) ->
