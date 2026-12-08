@@ -84,6 +84,7 @@ internal fun createCommonTarget(
 
         val generateStub = projectContext.tasks.register<GenerateStubApi>(name) {
             group = "minecraft-stubs"
+            preserveMethodBodies.convention(true)
 
             val jarName = compilation.capabilitySuffix.map {
                 "${commonTarget.capabilitySuffix}-$it"
