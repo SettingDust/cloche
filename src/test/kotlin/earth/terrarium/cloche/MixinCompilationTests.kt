@@ -1117,80 +1117,51 @@ class MixinCompilationTests {
 
     @Test
     fun commonStubConsumesFullPreparationAndBlocksFailures() {
-        for (scenario in listOf("stub-on", "stub-off", "stub-all-off")) {
-            for (fault in if (scenario == "stub-on") listOf("none", "native", "mixin", "record") else listOf("none")) {
-                val directory =
-                    Files.createTempDirectory(
-                        Path.of(System.getProperty("fixture.metadata")).parent.parent,
-                        "i-common-$scenario-$fault-",
-                    )
-                val home = directory.resolve("private-home")
-                prepare(directory, home, scenario, classifier = true)
-                Files.copy(
-                    Path.of("integration-test/mixin-compilation/stubs.gradle"),
-                    directory.resolve("build.gradle"),
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                )
-                Files.copy(
-                    Path.of("integration-test/mixin-compilation/common-preparation.gradle"),
-                    directory.resolve("common-preparation.gradle"),
-                )
-                Files.writeString(
-                    directory.resolve("build.gradle"),
-                    "\napply from: 'common-preparation.gradle'\n",
-                    java.nio.file.StandardOpenOption.APPEND,
-                )
-                println("I_COMMON_STUB $scenario $fault $directory")
-                val args =
-                    listOf(
-                        "verifyStubs",
-                        "--offline",
-                        "--info",
-                        "--console=plain",
-                        "--stacktrace",
-                        "--max-workers=2",
-                        "--no-configuration-cache",
-                        "-g",
-                        home.toString(),
-                        "-PclocheClasspathMetadata=${directory.resolve("classpath.properties")}",
-                        "-Pscenario=$scenario",
-                    )
-
-                fun runner(extra: List<String>) =
-                    GradleRunner
-                        .create()
-                        .withProjectDir(directory.toFile())
-                        .withTestKitDir(home.toFile())
-                        .withArguments(args + extra)
-                try {
-                    if (fault != "none") {
-                        val failed = runner(listOf("-PcommonFault=$fault")).buildAndFail()
-                        Files.writeString(directory.resolve("expected-$fault.log"), failed.output)
-                        assertFalse(failed.output.contains("COMMON_STUB_PREPARATION_READY :createCommonApiStub"), failed.output)
-                        assertFalse(failed.output.contains("R3_STUB_INPUT_READY :createCommonApiStub"), failed.output)
-                        assertFalse(failed.output.contains("VERIFIED_STUBS"), failed.output)
-                        assertTrue(
-                            failed.output.contains(
-                                when (fault) {
-                                    "native" -> "common_native_failure"
-                                    "mixin" -> "common_mixin_failure"
-                                    else -> "applied-mixins"
-                                },
-                            ),
-                            failed.output,
-                        )
-                    }
-                    val result = runner(if (fault == "none") emptyList() else listOf("--rerun-tasks")).build()
-                    Files.writeString(directory.resolve("gradle.log"), result.output)
-                    assertTrue(result.output.contains("VERIFIED_COMMON_PREPARATION"), result.output)
-                    assertTrue(result.output.contains("VERIFIED_STUBS $scenario 6"), result.output)
-                    if (scenario == "stub-all-off") assertFalse(result.output.contains("R3_OPERATION"), result.output)
-                } catch (failure: UnexpectedBuildFailure) {
-                    Files.writeString(directory.resolve("unexpected-failure.log"), failure.buildResult.output)
-                    throw failure
-                }
-            }
+        val root = Files.createTempDirectory(Path.of(System.getProperty("fixture.metadata")).parent.parent, "common-preparation-")
+        val template = Files.createDirectory(root.resolve("template"))
+        val home = root.resolve("private-home")
+        prepare(template, home, "stub-on", classifier = true)
+        val fixtures = Path.of("integration-test/mixin-compilation")
+        Files.copy(fixtures.resolve("stubs.gradle"), template.resolve("build.gradle"), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        Files.copy(fixtures.resolve("common-preparation.gradle"), template.resolve("common-preparation.gradle"))
+        val append = java.nio.file.StandardOpenOption.APPEND
+        Files.writeString(template.resolve("build.gradle"), "\napply from: 'common-preparation.gradle'\n", append)
+        val faults = mapOf("native" to "common_native_failure", "mixin" to "common_mixin_failure", "record" to "applied-mixins")
+        val scenarios = listOf("stub-on", "stub-off", "stub-all-off")
+        val projects = scenarios + faults.keys
+        val settings = mutableListOf("rootProject.name = 'common-preparation'")
+        for (name in projects) {
+            val project = root.resolve(name)
+            check(template.toFile().copyRecursively(project.toFile()))
+            Files.writeString(project.resolve("settings.gradle"), "\nrootProject.name = '$name'\n", append)
+            val scenario = if (name in faults) "stub-on" else name
+            Files.writeString(project.resolve("gradle.properties"), "\nscenario=$scenario\n", append)
+            if (name in faults) Files.writeString(project.resolve("gradle.properties"), "commonFault=$name\n", append)
+            settings += "includeBuild('$name')"
         }
+        Files.write(root.resolve("settings.gradle"), settings)
+        Files.copy(template.resolve("gradle.properties"), root.resolve("gradle.properties"))
+        val args = listOf("--offline", "--info", "--console=plain", "--stacktrace", "--max-workers=2",
+            "--no-configuration-cache", "-g", home.toString(), "-PclocheClasspathMetadata=${template.resolve("classpath.properties")}")
+        val runner = GradleRunner.create().withProjectDir(root.toFile()).withTestKitDir(home.toFile())
+        val failed = runner.withArguments(args + "--continue" + faults.keys.map { ":$it:verifyStubs" }).buildAndFail()
+        Files.writeString(root.resolve("expected-failures.log"), failed.output)
+        for ((name, marker) in faults) {
+            assertTrue(failed.tasks.any { it.path.startsWith(":$name:") && it.outcome == org.gradle.testkit.runner.TaskOutcome.FAILED }, failed.output)
+            assertTrue(failed.output.contains(marker), failed.output)
+            assertNull(failed.task(":$name:verifyStubs"))
+        }
+        for (marker in listOf("COMMON_STUB_PREPARATION_READY :createCommonApiStub", "R3_STUB_INPUT_READY :createCommonApiStub", "VERIFIED_STUBS")) {
+            assertFalse(failed.output.contains(marker), failed.output)
+        }
+        val success = runner.withArguments(args + listOf("-PcommonFault=none", "--rerun-tasks") + projects.map { ":$it:verifyStubs" }).build()
+        Files.writeString(root.resolve("gradle.log"), success.output)
+        for (name in projects) {
+            assertEquals(org.gradle.testkit.runner.TaskOutcome.SUCCESS, success.task(":$name:verifyStubs")?.outcome, name)
+            assertTrue(Files.isRegularFile(root.resolve("$name/common-preparation-observation.json")), name)
+        }
+        for (scenario in scenarios) assertTrue(success.output.contains("VERIFIED_STUBS $scenario 6"), success.output)
+        assertFalse(success.tasks.any { it.path.startsWith(":stub-all-off:preapply") }, success.output)
     }
 
     @Test
