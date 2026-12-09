@@ -12,7 +12,11 @@ buildscript {
 def left = cloche.targets.getByName('left')
 def right = cloche.targets.getByName('right')
 if (providers.gradleProperty('scenario').get() == 'stub-all-off') left.mixinPreapplication.set(false)
-subprojects { apply plugin: 'java-library' }
+subprojects {
+    apply plugin: 'java-library'
+    java.targetCompatibility = JavaVersion.VERSION_17
+    tasks.withType(JavaCompile).configureEach { options.release.set(17) }
+}
 def nativeFile = layout.buildDirectory.file('native-common/ordinary.jar')
 def nativeTask = tasks.register('produceCommonNative') {
     outputs.file(nativeFile)

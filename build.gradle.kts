@@ -49,19 +49,19 @@ java {
 }
 
 dependencies {
-    implementation(group = "net.msrandom", name = "minecraft-codev-core", version = "0.1.1+terrarium.0.7.3")
-    implementation(group = "net.msrandom", name = "minecraft-codev-forge", version = "0.1.5+terrarium.0.9.2")
-    implementation(group = "net.msrandom", name = "minecraft-codev-fabric", version = "0.1.4+terrarium.0.7.2")
-    implementation(group = "net.msrandom", name = "minecraft-codev-mixins", version = "0.1.4+terrarium.0.6.0")
-    implementation(group = "net.msrandom", name = "minecraft-codev-runs", version = "0.1.1+terrarium.0.7.2")
-    implementation(group = "net.msrandom", name = "minecraft-codev-access-widener", version = "0.1.1+terrarium.0.6.3")
-    implementation(group = "net.msrandom", name = "minecraft-codev-remapper", version = "0.1.1+terrarium.0.7.2")
-    implementation(group = "net.msrandom", name = "minecraft-codev-decompiler", version = "0.1.1+terrarium.0.6.0")
-    implementation(group = "net.msrandom", name = "minecraft-codev-includes", version = "0.1.1+terrarium.0.6.5")
+    implementation(group = "net.msrandom", name = "minecraft-codev-core", version = "0.1.2+terrarium.0.7.3")
+    implementation(group = "net.msrandom", name = "minecraft-codev-forge", version = "0.1.6+terrarium.0.9.2")
+    implementation(group = "net.msrandom", name = "minecraft-codev-fabric", version = "0.1.5+terrarium.0.7.2")
+    implementation(group = "net.msrandom", name = "minecraft-codev-mixins", version = "0.1.5+terrarium.0.6.0")
+    implementation(group = "net.msrandom", name = "minecraft-codev-runs", version = "0.1.2+terrarium.0.7.2")
+    implementation(group = "net.msrandom", name = "minecraft-codev-access-widener", version = "0.1.2+terrarium.0.6.3")
+    implementation(group = "net.msrandom", name = "minecraft-codev-remapper", version = "0.1.2+terrarium.0.7.2")
+    implementation(group = "net.msrandom", name = "minecraft-codev-decompiler", version = "0.1.3+terrarium.0.6.0")
+    implementation(group = "net.msrandom", name = "minecraft-codev-includes", version = "0.1.2+terrarium.0.6.5")
 
     implementation(group = "net.msrandom", name = "class-extensions-gradle-plugin", version = "1.0.12")
     implementation(group = "net.msrandom", name = "jvm-virtual-source-sets", version = "1.3.6")
-    implementation(group = "net.msrandom", name = "classpath-api-stubs", version = "0.1.1+terrarium.0.1.12")
+    implementation(group = "net.msrandom", name = "classpath-api-stubs", version = "0.1.2+terrarium.0.1.12")
 
     implementation(group = "net.peanuuutz.tomlkt", name = "tomlkt", version = "0.5.0")
     implementation(group = "org.apache.groovy", name = "groovy-toml", version = "5.0.2")
@@ -178,6 +178,10 @@ tasks.register<Test>("mixinCompilationTest") {
     workingDir(layout.projectDirectory)
     javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) })
     systemProperty("fixture.metadata", layout.buildDirectory.file("pluginUnderTestMetadata/plugin-under-test-metadata.properties").get().asFile.absolutePath)
+    environment("GRADLE_RO_DEP_CACHE", gradle.gradleUserHomeDir.resolve("caches"))
+    environment("CLOCHE_FIXTURE_JDK17", javaToolchains.launcherFor {
+        languageVersion.set(JavaLanguageVersion.of(17))
+    }.get().metadata.installationPath.asFile)
     inputs.dir(layout.projectDirectory.dir("integration-test/mixin-compilation"))
 }
 

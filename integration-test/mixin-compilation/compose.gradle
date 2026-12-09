@@ -69,20 +69,22 @@ def requireReady = {
     println 'COMPOSE_PREPARATION_READY'
 }
 def consumer = providers.gradleProperty('composeConsumer').get()
-if (consumer in ['configuration', 'view']) {
+if (consumer == 'view') {
     sourceSets.main.java.setSrcDirs([])
     sourceSets.main.kotlin.setSrcDirs([])
 }
-def C = c.compileConfiguration
-// No game input or unrelated aggregate consumer is attached to these standalone materializations.
-def filesToResolve = consumer == 'configuration' ? files(C.map { it.incoming.artifactView { componentFilter { !(it instanceof ProjectComponentIdentifier) } }.files }) : files(consumption.artifacts.map { it.files })
+def standaloneViews = [
+    files(consumption.artifacts.map { it.files }),
+    files(c.compileConfiguration.map { it.incoming.artifactView { componentFilter { !(it instanceof ProjectComponentIdentifier) } }.files }),
+]
 tasks.register('verifyComposedConfiguration') {
     dependsOn consumption.preparation
-    inputs.files(filesToResolve)
+    standaloneViews.each { inputs.files(it) }
     doLast {
         requireReady()
-        def resolved = filesToResolve.files
-        assert resolved.contains(nativeLibrary.get().archiveFile.get().asFile)
+        standaloneViews.each { view ->
+            assert view.files.contains(nativeLibrary.get().archiveFile.get().asFile)
+        }
         assert !gradle.taskGraph.allTasks.any { it.path in [':compileJava', ':compileKotlin', ':decompileMinecraft'] }
         println "VERIFIED_COMPOSED_$consumer"
     }
@@ -96,7 +98,7 @@ for (taskName in ['compileJava', 'compileKotlin', 'decompileMinecraft']) {
     }
 }
 tasks.register('verifyComposedConsumer') {
-    if (consumer in ['configuration', 'view']) dependsOn 'verifyComposedConfiguration'
+    if (consumer == 'view') dependsOn 'verifyComposedConfiguration'
     if (consumer == 'java') dependsOn 'compileJava'
     if (consumer == 'kotlin') dependsOn 'compileKotlin'
     if (consumer == 'sources') inputs.files(c.sources)

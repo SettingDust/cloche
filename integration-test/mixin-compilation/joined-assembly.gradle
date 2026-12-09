@@ -50,7 +50,7 @@ for (loader in ['forge', 'neoforge']) {
         assert patched.get().libraries.from.contains(libraries)
         assert patched.get().universal.from.contains(configurations.getByName(name + 'ForgeUniversal'))
         assert patched.get().patches.from.size() == 1
-        assert patched.get().patches.from.first().get().is(configurations.getByName(sourceSet.name + 'Patches'))
+        assert patched.get().patches.from.first().is(configurations.getByName(sourceSet.name + 'Patches'))
         assert remap.get().classpath.from.contains(libraries)
         assert remap.get().mappings.get() == t.loadMappingsTask.get().output.get()
         t.loaderVersion.set('first')

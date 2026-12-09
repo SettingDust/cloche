@@ -32,8 +32,6 @@ subprojects {
     apply plugin: 'java-library'
     group = 'probe'
     version = '1'
-}
-project(':populated') {
     tasks.named('compileJava') { options.release = 17 }
 }
 

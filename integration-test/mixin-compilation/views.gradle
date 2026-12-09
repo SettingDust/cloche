@@ -87,6 +87,7 @@ tasks.register('verifyRawViews') {
             componentFilter { !(it instanceof ProjectComponentIdentifier) }
             attributes.attribute(viewsState, 'raw')
             attributes.attribute(remapped, false)
+            attributes.attribute(Attribute.of('earth.terrarium.cloche.remap-scope', String), 'raw')
         } }
         assert fullC.files == rawView(viewsCompile).files.files
         assert fullR.files == rawView(R).files.files

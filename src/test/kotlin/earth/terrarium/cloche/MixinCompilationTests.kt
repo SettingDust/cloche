@@ -14,41 +14,61 @@ import javax.tools.ToolProvider
 
 /** Small real Cloche consumer. Only Minecraft download inputs are replaced by tiny local games. */
 class MixinCompilationTests {
-    @Test
-    fun sourcesBoundaryKeepsLazyHandlesAndExplicitPreparation() {
-        val invocation = Path.of(System.getProperty("fixture.metadata")).parent.parent
-        val directory = Files.createTempDirectory(invocation, "sources-boundary-")
+    private data class ConfigurationProbe(
+        val script: String,
+        val task: String,
+        val marker: String,
+        val properties: Map<String, String> = emptyMap(),
+    )
+
+    private fun verifyConfigurationProbes(
+        scenario: String,
+        probes: List<ConfigurationProbe>,
+        offline: Boolean = true,
+        prepareInputs: (Path) -> Unit = {},
+    ) {
+        val directory = Files.createTempDirectory(Path.of(System.getProperty("fixture.metadata")).parent.parent, "probes-$scenario-")
+        val template = Files.createDirectory(directory.resolve("template"))
         val home = directory.resolve("private-home")
-        prepare(directory, home, "sides")
-        Files.copy(
-            Path.of("integration-test/mixin-compilation/sources-boundary.gradle"),
-            directory.resolve("build.gradle"),
-            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-        )
-        println("I_SOURCES_BOUNDARY $directory")
-        try {
-            val result =
-                GradleRunner
-                    .create()
-                    .withProjectDir(directory.toFile())
-                    .withTestKitDir(home.toFile())
-                    .withArguments(
-                        "verifySourcesBoundary",
-                        "--offline",
-                        "--console=plain",
-                        "--stacktrace",
-                        "--max-workers=2",
-                        "--no-configuration-cache",
-                        "-g",
-                        home.toString(),
-                        "-PclocheClasspathMetadata=${directory.resolve("classpath.properties")}",
-                    ).build()
-            Files.writeString(directory.resolve("boundary.log"), result.output)
-            assertTrue(result.output.contains("VERIFIED_SOURCES_BOUNDARY_LAZY_EXPLICIT_HANDLES_PREPARATION"), result.output)
-        } catch (failure: UnexpectedBuildFailure) {
-            Files.writeString(directory.resolve("boundary-failure.log"), failure.buildResult.output)
-            throw failure
+        prepare(template, home, scenario)
+        prepareInputs(template)
+        val tasks = mutableListOf<String>()
+        val settings = mutableListOf("rootProject.name = 'configuration-probes'")
+        for ((index, probe) in probes.withIndex()) {
+            val name = "${probe.script}-$index"
+            val project = directory.resolve(name)
+            check(template.toFile().copyRecursively(project.toFile()))
+            Files.copy(Path.of("integration-test/mixin-compilation/${probe.script}.gradle"), project.resolve("build.gradle"),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            Files.writeString(project.resolve("gradle.properties"),
+                probe.properties.entries.joinToString("\n", prefix = "\n", postfix = "\n") { (key, value) -> "$key=$value" },
+                java.nio.file.StandardOpenOption.APPEND)
+            Files.writeString(project.resolve("settings.gradle"), "\nrootProject.name = '$name'\n", java.nio.file.StandardOpenOption.APPEND)
+            settings += "includeBuild('$name')"
+            tasks += ":$name:${probe.task}"
         }
+        Files.write(directory.resolve("settings.gradle"), settings)
+        Files.copy(template.resolve("gradle.properties"), directory.resolve("gradle.properties"))
+        val arguments = tasks + listOf("--console=plain", "--stacktrace", "--max-workers=2", "--no-configuration-cache",
+            "-g", home.toString(), "-PclocheClasspathMetadata=${template.resolve("classpath.properties")}")
+        val result = GradleRunner.create().withProjectDir(directory.toFile()).withTestKitDir(home.toFile())
+            .withArguments(if (offline) arguments + "--offline" else arguments).build()
+        Files.writeString(directory.resolve("gradle.log"), result.output)
+        for ((index, probe) in probes.withIndex()) {
+            assertEquals(org.gradle.testkit.runner.TaskOutcome.SUCCESS, result.task(tasks[index])?.outcome, tasks[index])
+            assertTrue(result.output.contains(probe.marker), result.output)
+        }
+    }
+
+    @Test
+    fun configurationBoundariesAndAssembly() {
+        verifyConfigurationProbes("sides", listOf(
+            ConfigurationProbe("sources-boundary", "verifySourcesBoundary", "VERIFIED_SOURCES_BOUNDARY_LAZY_EXPLICIT_HANDLES_PREPARATION"),
+            ConfigurationProbe("preview-boundary", "verifyPreviewBoundary", "VERIFIED_PREVIEW_BOUNDARY_SHAPES_LATE_SIDE_ENABLED_RECORDS_PRODUCERS_EMPTY_NAMESPACE"),
+            ConfigurationProbe("aw-boundary", "verifyAwBoundary", "VERIFIED_AW_BOUNDARY_LAZY_ROLES_IDENTITIES_PRODUCERS_NAMESPACE_FAILURES"),
+            ConfigurationProbe("fabric-assembly", "verifyFabricAssembly", "VERIFIED_FABRIC_ASSEMBLY"),
+            ConfigurationProbe("joined-assembly", "verifyJoinedAssembly", "VERIFIED_JOINED_ASSEMBLY"),
+        ))
     }
 
     @Test
@@ -157,47 +177,6 @@ class MixinCompilationTests {
     }
 
     @Test
-    fun previewBoundaryKeepsShapesLateInputsAndPairedRecords() {
-        val invocation = Path.of(System.getProperty("fixture.metadata")).parent.parent
-        val directory = Files.createTempDirectory(invocation, "preview-boundary-")
-        val home = directory.resolve("private-home")
-        prepare(directory, home, "sides")
-        Files.copy(
-            Path.of("integration-test/mixin-compilation/preview-boundary.gradle"),
-            directory.resolve("build.gradle"),
-            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-        )
-        println("I_PREVIEW_BOUNDARY $directory")
-        try {
-            val result =
-                GradleRunner
-                    .create()
-                    .withProjectDir(directory.toFile())
-                    .withTestKitDir(home.toFile())
-                    .withArguments(
-                        "verifyPreviewBoundary",
-                        "--offline",
-                        "--console=plain",
-                        "--stacktrace",
-                        "--max-workers=2",
-                        "--no-configuration-cache",
-                        "-g",
-                        home.toString(),
-                        "-PclocheClasspathMetadata=${directory.resolve("classpath.properties")}",
-                    ).build()
-            Files.writeString(directory.resolve("boundary.log"), result.output)
-            assertTrue(
-                result.output.contains("VERIFIED_PREVIEW_BOUNDARY_SHAPES_LATE_SIDE_ENABLED_RECORDS_PRODUCERS_EMPTY_NAMESPACE"),
-                result.output,
-            )
-            assertNotNull(result.task(":verifyPreviewBoundary"))
-        } catch (failure: UnexpectedBuildFailure) {
-            Files.writeString(directory.resolve("boundary-failure.log"), failure.buildResult.output)
-            throw failure
-        }
-    }
-
-    @Test
     fun previewConsumersKeepRealFilesAndPairedRecords() {
         val invocation = Path.of(System.getProperty("fixture.metadata")).parent.parent
         // on/off preview assertions share the classifier success graph below.
@@ -205,7 +184,6 @@ class MixinCompilationTests {
             val directory = Files.createTempDirectory(invocation, "preview-$scenario-")
             val home = directory.resolve("private-home")
             prepare(directory, home, scenario)
-            seedCompilerDependencies(home)
             for (name in listOf("decompile.gradle", "preview-contract.gradle")) {
                 Files.copy(Path.of("integration-test/mixin-compilation/$name"), directory.resolve(name))
                 Files.writeString(directory.resolve("build.gradle"), "\napply from: '$name'\n", java.nio.file.StandardOpenOption.APPEND)
@@ -266,44 +244,6 @@ class MixinCompilationTests {
         }
     }
 
-    @Test
-    fun accessWideningKeepsShapesLazyPrimaryTasksAndConditionalHelpers() {
-        val invocation = Path.of(System.getProperty("fixture.metadata")).parent.parent
-        val directory = Files.createTempDirectory(invocation, "aw-boundary-")
-        val home = directory.resolve("private-home")
-        prepare(directory, home, "sides")
-        Files.copy(
-            Path.of("integration-test/mixin-compilation/aw-boundary.gradle"),
-            directory.resolve("build.gradle"),
-            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-        )
-        println("I_AW_BOUNDARY $directory")
-        try {
-            val result =
-                GradleRunner
-                    .create()
-                    .withProjectDir(directory.toFile())
-                    .withTestKitDir(home.toFile())
-                    .withArguments(
-                        "verifyAwBoundary",
-                        "--offline",
-                        "--console=plain",
-                        "--stacktrace",
-                        "--max-workers=2",
-                        "--no-configuration-cache",
-                        "-g",
-                        home.toString(),
-                        "-PclocheClasspathMetadata=${directory.resolve("classpath.properties")}",
-                    ).build()
-            Files.writeString(directory.resolve("boundary.log"), result.output)
-            assertTrue(result.output.contains("VERIFIED_AW_BOUNDARY_LAZY_ROLES_IDENTITIES_PRODUCERS_NAMESPACE_FAILURES"), result.output)
-            assertNotNull(result.task(":verifyAwBoundary"))
-        } catch (failure: UnexpectedBuildFailure) {
-            Files.writeString(directory.resolve("boundary-failure.log"), failure.buildResult.output)
-            throw failure
-        }
-    }
-
     private fun prepareLegacyAwConsumer(directory: Path) {
         val legacy = Files.createDirectories(directory.resolve("legacy-aw-classes"))
         val baseline = System.getProperty("fixture.legacyAwClasses")
@@ -337,76 +277,43 @@ class MixinCompilationTests {
 
     @Test
     fun sourceSetBoundariesRetainDirectoriesClassifiersAndTiming() {
-        for (early in listOf(true, false)) {
-            for (single in listOf(false, true)) {
-                val invocation = Path.of(System.getProperty("fixture.metadata")).parent.parent
-                val directory = Files.createTempDirectory(invocation, "sourceset-$early-$single-")
-                val home = directory.resolve("private-home")
-                prepare(directory, home, "sourceset")
-                seedCompilerDependencies(home)
-                val legacy = Files.createDirectories(directory.resolve("legacy-sourceset-classes"))
-                val baseline = System.getProperty("fixture.legacySourceSetClasses")
-                if (baseline != null) {
-                    Files.copy(Path.of(baseline, "LegacySourceSetConsumer.class"), legacy.resolve("LegacySourceSetConsumer.class"))
-                } else {
-                    val metadata = Properties().apply { File(System.getProperty("fixture.metadata")).inputStream().use(::load) }
-                    val gradleApi =
-                        File(
-                            org.gradle.api.Project::class.java.protectionDomain.codeSource.location
-                                .toURI(),
-                        )
-                    assertEquals(
-                        0,
-                        ToolProvider.getSystemJavaCompiler().run(
-                            null,
-                            null,
-                            null,
-                            "--release",
-                            "17",
-                            "-proc:none",
-                            "-classpath",
-                            metadata.getProperty("implementation-classpath") + File.pathSeparator + gradleApi.path,
-                            "-d",
-                            legacy.toString(),
-                            "integration-test/mixin-compilation/LegacySourceSetConsumer.java",
-                        ),
-                    )
-                }
-                Files.copy(
-                    Path.of("integration-test/mixin-compilation/sourceset.gradle"),
-                    directory.resolve("build.gradle"),
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+        val probes = listOf(true, false).flatMap { early ->
+            listOf(false, true).map { single ->
+                ConfigurationProbe(
+                    "sourceset", "verifySourceSetBoundaries",
+                    "VERIFIED_SOURCESET_DIRECTORIES_SYNC_CLASSIFIERS_IDENTITIES_TIMING_LEGACY",
+                    mapOf("earlyKotlin" to early.toString(), "singleTarget" to single.toString()),
                 )
-                println("I_SOURCESET early=$early single=$single $directory")
-                try {
-                    val result =
-                        GradleRunner
-                            .create()
-                            .withProjectDir(directory.toFile())
-                            .withTestKitDir(home.toFile())
-                            .withArguments(
-                                "verifySourceSetBoundaries",
-                                "--offline",
-                                "--console=plain",
-                                "--stacktrace",
-                                "--max-workers=2",
-                                "--no-configuration-cache",
-                                "-g",
-                                home.toString(),
-                                "-PclocheClasspathMetadata=${directory.resolve("classpath.properties")}",
-                                "-PearlyKotlin=$early",
-                                "-PsingleTarget=$single",
-                            ).build()
-                    Files.writeString(directory.resolve("gradle.log"), result.output)
-                    assertTrue(
-                        result.output.contains("VERIFIED_SOURCESET_DIRECTORIES_SYNC_CLASSIFIERS_IDENTITIES_TIMING_LEGACY"),
-                        result.output,
+            }
+        }
+        verifyConfigurationProbes("sourceset", probes) { directory ->
+            val legacy = Files.createDirectories(directory.resolve("legacy-sourceset-classes"))
+            val baseline = System.getProperty("fixture.legacySourceSetClasses")
+            if (baseline != null) {
+                Files.copy(Path.of(baseline, "LegacySourceSetConsumer.class"), legacy.resolve("LegacySourceSetConsumer.class"))
+            } else {
+                val metadata = Properties().apply { File(System.getProperty("fixture.metadata")).inputStream().use(::load) }
+                val gradleApi =
+                    File(
+                        org.gradle.api.Project::class.java.protectionDomain.codeSource.location
+                            .toURI(),
                     )
-                    assertNotNull(result.task(":verifySourceSetBoundaries"))
-                } catch (failure: UnexpectedBuildFailure) {
-                    Files.writeString(directory.resolve("gradle-failure.log"), failure.buildResult.output)
-                    throw failure
-                }
+                assertEquals(
+                    0,
+                    ToolProvider.getSystemJavaCompiler().run(
+                        null,
+                        null,
+                        null,
+                        "--release",
+                        "17",
+                        "-proc:none",
+                        "-classpath",
+                        metadata.getProperty("implementation-classpath") + File.pathSeparator + gradleApi.path,
+                        "-d",
+                        legacy.toString(),
+                        "integration-test/mixin-compilation/LegacySourceSetConsumer.java",
+                    ),
+                )
             }
         }
     }
@@ -417,7 +324,6 @@ class MixinCompilationTests {
             val directory = Files.createTempDirectory(Path.of(System.getProperty("fixture.metadata")).parent.parent, "i-views-$scenario-")
             val home = directory.resolve("private-home")
             prepare(directory, home, scenario, classifier = true)
-            seedCompilerDependencies(home)
             Files.copy(Path.of("integration-test/mixin-compilation/views.gradle"), directory.resolve("views.gradle"))
             Files.writeString(directory.resolve("build.gradle"), "\napply from: 'views.gradle'\n", java.nio.file.StandardOpenOption.APPEND)
             Files.writeString(directory.resolve("src/main/java/Consume.java"), "public class Consume { named.Game game; }\n")
@@ -517,7 +423,6 @@ class MixinCompilationTests {
     fun composedPreparationCoversColdNativeConsumersAndBlocksFailures() {
         val cases =
             listOf(
-                Triple("configuration", true, ""),
                 Triple("view", true, ""),
                 Triple("java", true, "record"),
                 Triple("kotlin", true, "record"),
@@ -533,7 +438,6 @@ class MixinCompilationTests {
                 )
             val home = directory.resolve("private-home")
             prepare(directory, home, "direct")
-            if (consumer in listOf("java", "kotlin")) seedCompilerDependencies(home)
             Files.copy(Path.of("integration-test/mixin-compilation/compose.gradle"), directory.resolve("compose.gradle"))
             Files.writeString(
                 directory.resolve("build.gradle"),
@@ -603,7 +507,6 @@ class MixinCompilationTests {
                 )
             val home = directory.resolve("private-home")
             prepare(directory, home, scenario, classifier = true)
-            seedCompilerDependencies(home)
             for (name in listOf("decompile.gradle", "classifier.gradle", "preview-contract.gradle")) {
                 Files.copy(Path.of("integration-test/mixin-compilation/$name"), directory.resolve(name))
             }
@@ -666,17 +569,16 @@ class MixinCompilationTests {
                 }
                 assertNotNull(success.task(":compileJava"))
                 assertNotNull(success.task(":compileKotlin"))
-                val negative = runner("compileRuntimeNegative").buildAndFail()
-                Files.writeString(directory.resolve("runtime-negative.log"), negative.output)
-                assertTrue(negative.output.contains("callRuntime()"), negative.output)
-                assertEquals(org.gradle.testkit.runner.TaskOutcome.FAILED, negative.task(":compileRuntimeNegative")?.outcome)
                 val kotlinNegative = directory.resolve("src/main/kotlin/RuntimeNegative.kt")
                 Files.writeString(kotlinNegative, "fun runtimeNegative(g: named.Game): Int = g.callRuntime()\n")
                 try {
-                    val rejected = runner("compileKotlin").buildAndFail()
-                    Files.writeString(directory.resolve("runtime-negative-kotlin.log"), rejected.output)
-                    assertTrue(rejected.output.contains("callRuntime"), rejected.output)
-                    assertEquals(org.gradle.testkit.runner.TaskOutcome.FAILED, rejected.task(":compileKotlin")?.outcome)
+                    val rejected = runner("compileRuntimeNegative", "compileKotlin", "--continue").buildAndFail()
+                    Files.writeString(directory.resolve("runtime-negative.log"), rejected.output)
+                    assertTrue(rejected.output.contains("callRuntime()"), rejected.output)
+                    assertTrue(rejected.output.lineSequence().any { "RuntimeNegative.kt" in it && "callRuntime" in it }, rejected.output)
+                    for (task in listOf(":compileRuntimeNegative", ":compileKotlin")) {
+                        assertEquals(org.gradle.testkit.runner.TaskOutcome.FAILED, rejected.task(task)?.outcome, task)
+                    }
                 } finally {
                     Files.delete(kotlinNegative)
                 }
@@ -709,12 +611,10 @@ class MixinCompilationTests {
                             assertArrayEquals(oldBytes, Files.readAllBytes(oldSources))
                         }
                     }
-                    val recovery = runner("verifyClassifier").build()
+                    val recovery = runner("verifyClassifier", "verifyGameOnly").build()
                     Files.writeString(directory.resolve("recovery.log"), recovery.output)
                     assertTrue(recovery.output.contains("VERIFIED_CLASSIFIER_ROLES_EXTRA_API_RUNTIME_SCOPE true"), recovery.output)
-                    val gameRecovery = runner("verifyGameOnly").build()
-                    Files.writeString(directory.resolve("game-recovery.log"), gameRecovery.output)
-                    assertTrue(gameRecovery.output.contains("VERIFIED_GAME_ONLY"), gameRecovery.output)
+                    assertTrue(recovery.output.contains("VERIFIED_GAME_ONLY"), recovery.output)
                 } else {
                     assertFalse(success.tasks.any { it.path.startsWith(":preapply") })
                     assertFalse(success.output.contains("Caching disabled for SelectMixinSources:"))
@@ -912,7 +812,6 @@ class MixinCompilationTests {
                 )
             val home = directory.resolve("private-home")
             prepare(directory, home, scenario)
-            seedCompilerDependencies(home)
             prepareLegacyAwConsumer(directory)
             for (name in listOf("platform.gradle", "aw-legacy.gradle")) {
                 Files.copy(Path.of("integration-test/mixin-compilation/$name"), directory.resolve(name))
@@ -949,79 +848,6 @@ class MixinCompilationTests {
                 Files.writeString(directory.resolve("platform-failure.log"), failure.buildResult.output)
                 throw failure
             }
-        }
-    }
-
-    @Test
-    fun fabricAssemblyPreservesExistingLateAndTypedInputs() {
-        val directory = Files.createTempDirectory(Path.of(System.getProperty("fixture.metadata")).parent.parent, "i-fabric-assembly-")
-        val home = directory.resolve("private-home")
-        prepare(directory, home, "sides")
-        Files.copy(
-            Path.of("integration-test/mixin-compilation/fabric-assembly.gradle"),
-            directory.resolve("build.gradle"),
-            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-        )
-        println("I_FABRIC_ASSEMBLY $directory")
-        val runner =
-            GradleRunner
-                .create()
-                .withProjectDir(directory.toFile())
-                .withTestKitDir(home.toFile())
-                .withArguments(
-                    "verifyFabricAssembly",
-                    "--offline",
-                    "--console=plain",
-                    "--stacktrace",
-                    "--max-workers=2",
-                    "--no-configuration-cache",
-                    "-g",
-                    home.toString(),
-                    "-PclocheClasspathMetadata=${directory.resolve("classpath.properties")}",
-                )
-        try {
-            val result = runner.build()
-            Files.writeString(directory.resolve("assembly.log"), result.output)
-            assertTrue(result.output.contains("VERIFIED_FABRIC_ASSEMBLY"), result.output)
-        } catch (failure: UnexpectedBuildFailure) {
-            Files.writeString(directory.resolve("assembly-failure.log"), failure.buildResult.output)
-            throw failure
-        }
-    }
-
-    @Test
-    fun joinedAssemblyPreservesLazyRawAndTypedInputs() {
-        val directory = Files.createTempDirectory(Path.of(System.getProperty("fixture.metadata")).parent.parent, "i-joined-assembly-")
-        val home = directory.resolve("private-home")
-        prepare(directory, home, "sides")
-        Files.copy(
-            Path.of("integration-test/mixin-compilation/joined-assembly.gradle"),
-            directory.resolve("build.gradle"),
-            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-        )
-        println("I_JOINED_ASSEMBLY $directory")
-        try {
-            val result =
-                GradleRunner
-                    .create()
-                    .withProjectDir(directory.toFile())
-                    .withTestKitDir(home.toFile())
-                    .withArguments(
-                        "verifyJoinedAssembly",
-                        "--offline",
-                        "--console=plain",
-                        "--stacktrace",
-                        "--max-workers=2",
-                        "--no-configuration-cache",
-                        "-g",
-                        home.toString(),
-                        "-PclocheClasspathMetadata=${directory.resolve("classpath.properties")}",
-                    ).build()
-            Files.writeString(directory.resolve("assembly.log"), result.output)
-            assertTrue(result.output.contains("VERIFIED_JOINED_ASSEMBLY"), result.output)
-        } catch (failure: UnexpectedBuildFailure) {
-            Files.writeString(directory.resolve("assembly-failure.log"), failure.buildResult.output)
-            throw failure
         }
     }
 
@@ -1128,46 +954,16 @@ class MixinCompilationTests {
 
     @Test
     fun localCompilationIdentitiesRemainLazyAndNative() {
-        for (unnamed in listOf(false, true)) {
-            for (clientFirst in listOf(false, true)) {
-                val directory = Files.createTempDirectory(Path.of("build/tmp").toAbsolutePath(), "r3r-identity-$unnamed-$clientFirst-")
-                val home = directory.resolve("private-home")
-                prepare(directory, home, "identity")
-                Files.copy(
-                    Path.of("integration-test/mixin-compilation/identities.gradle"),
-                    directory.resolve("build.gradle"),
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                )
-                println("R3R_IDENTITY unnamed=$unnamed clientFirst=$clientFirst $directory")
-                val runner =
-                    GradleRunner
-                        .create()
-                        .withProjectDir(directory.toFile())
-                        .withTestKitDir(home.toFile())
-                        .withArguments(
-                            listOf(
-                                "verifyIdentities",
-                                "--console=plain",
-                                "--stacktrace",
-                                "--max-workers=2",
-                                "--no-configuration-cache",
-                                "-g",
-                                home.toString(),
-                                "-PclocheClasspathMetadata=${directory.resolve("classpath.properties")}",
-                            ) +
-                                (if (unnamed) listOf("-PidentityUnnamed=true") else emptyList()) +
-                                (if (clientFirst) listOf("-PidentityClientFirst=true") else emptyList()),
-                        )
-                try {
-                    val result = runner.build()
-                    Files.writeString(directory.resolve("gradle.log"), result.output)
-                    assertTrue(result.output.contains("VERIFIED_IDENTITIES"), result.output)
-                } catch (failure: UnexpectedBuildFailure) {
-                    Files.writeString(directory.resolve("gradle.log"), failure.buildResult.output)
-                    throw failure
+        val probes = listOf(false, true).flatMap { unnamed ->
+            listOf(false, true).map { clientFirst ->
+                val properties = buildMap {
+                    if (unnamed) put("identityUnnamed", "true")
+                    if (clientFirst) put("identityClientFirst", "true")
                 }
+                ConfigurationProbe("identities", "verifyIdentities", "VERIFIED_IDENTITIES", properties)
             }
         }
+        verifyConfigurationProbes("identity", probes, offline = false)
     }
 
     @Test
@@ -1457,7 +1253,6 @@ class MixinCompilationTests {
                 val directory = Files.createTempDirectory(Path.of(System.getProperty("fixture.metadata")).parent.parent, "i-sync-standalone-$scenario-$sources-")
                 val home = directory.resolve("private-home")
                 prepare(directory, home, scenario)
-                if (sources) seedCompilerDependencies(home)
                 if (sources && scenario == "on") {
                     Files.writeString(directory.resolve("src/main/java/Consume.java"), "public class Consume { Populated p; }")
                     Files.writeString(directory.resolve("src/main/kotlin/ConsumeKotlin.kt"), "class ConsumeKotlin(val p: Populated)\n")
@@ -1547,7 +1342,6 @@ class MixinCompilationTests {
         val directory = Files.createTempDirectory(Path.of(System.getProperty("fixture.metadata")).parent.parent, "r4m-tooling-$label-")
         val home = directory.resolve("private-home")
         prepare(directory, home, scenario)
-        if (sources) seedCompilerDependencies(home)
         Files.writeString(directory.resolve("src/main/java/Consume.java"), "public class Consume { Populated p; }")
         Files.writeString(directory.resolve("src/main/kotlin/ConsumeKotlin.kt"), "class ConsumeKotlin(val p: Populated)\n")
         if (fullCommon) {
@@ -1639,8 +1433,10 @@ class MixinCompilationTests {
             vararg args: String,
         ): Int {
             val log = directory.resolve("$executable.log").toFile()
+            val jvmPrefix = if (executable == "javac") "-J" else ""
+            val encoding = listOf("stdout", "stderr").map { "${jvmPrefix}-D$it.encoding=UTF-8" }
             val process =
-                ProcessBuilder(listOf("$javaHome/bin/$executable.exe") + args)
+                ProcessBuilder(listOf("$javaHome/bin/$executable.exe") + encoding + args)
                     .directory(directory.toFile())
                     .redirectErrorStream(true)
                     .redirectOutput(log)
@@ -1692,7 +1488,7 @@ class MixinCompilationTests {
                     scenario,
                 )
         }
-        assertEquals(0, result, Files.readString(directory.resolve("java.log")))
+        assertEquals(0, result) { directory.resolve("java.log").toFile().readText() }
         assertTrue(Files.isRegularFile(directory.resolve("model.json")))
         val log = Files.readString(directory.resolve("model.log"))
         val marker = if (fullCommon) "VERIFIED_FULL_MODEL_INPUTS" else "VERIFIED_SYNC $scenario"
@@ -1830,7 +1626,6 @@ class MixinCompilationTests {
         val directory = Files.createTempDirectory(invocation, "v67-context-")
         val home = directory.resolve("private-home")
         prepare(directory, home, "file")
-        seedCompilerDependencies(home)
         val build = directory.resolve("build.gradle")
         val originalBuild = Files.readString(build)
         // This separate refmap-only input can legally select an explicit context.
@@ -1949,7 +1744,6 @@ class MixinCompilationTests {
         val directory = Files.createTempDirectory(invocation, "v67-location-")
         val home = directory.resolve("private-home")
         prepare(directory, home, "direct")
-        seedCompilerDependencies(home)
         val build = directory.resolve("build.gradle")
         val initial = Files.readString(build).replace("d.modCompileOnly.add('probe:ref:1')", "d.modCompileOnly.add(project.files('repository/probe/ref/1/ref-1.jar'))")
         val original = directory.resolve("repository/probe/ref/1/ref-1.jar")
@@ -1996,69 +1790,6 @@ class MixinCompilationTests {
         )
     }
 
-    private fun seedCompilerDependencies(home: Path) {
-        val modules =
-            listOf(
-                "org.jetbrains:annotations:13.0",
-                "org.jetbrains.kotlin:kotlin-reflect:1.6.10",
-                "org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.8.0",
-                "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.0",
-            ) +
-                listOf(
-                    "build-tools-api",
-                    "build-tools-compat",
-                    "build-tools-cri-impl",
-                    "build-tools-impl",
-                    "compiler-embeddable",
-                    "compiler-runner",
-                    "daemon-client",
-                    "daemon-embeddable",
-                    "script-runtime",
-                    "scripting-common",
-                    "scripting-compiler-embeddable",
-                    "scripting-compiler-impl-embeddable",
-                    "scripting-jvm",
-                    "stdlib",
-                    "tooling-core",
-                ).map { "org.jetbrains.kotlin:kotlin-$it:2.3.20" }
-        seedDependencies(home, modules)
-    }
-
-    private fun seedDependencies(
-        home: Path,
-        coordinates: List<String>,
-    ) {
-        // Copy immutable dependency inputs only; transforms and task outputs must be produced in this fixture.
-        val dependencyCache = Path.of(System.getProperty("fixture.gradleUserHome"), "caches/modules-2")
-        val cacheInputs =
-            coordinates.flatMap { coordinate ->
-                val path = coordinate.replace(':', '/')
-                listOf(dependencyCache.resolve("metadata-2.107/descriptors/$path")) +
-                    (
-                        if (coordinate.endsWith(
-                                ":kotlinx-coroutines-bom:1.8.0",
-                            )
-                        ) {
-                            emptyList()
-                        } else {
-                            listOf(dependencyCache.resolve("files-2.1/$path"))
-                        }
-                    )
-            } + Files.list(dependencyCache.resolve("metadata-2.107")).use { paths -> paths.filter(Files::isRegularFile).toList() }
-        cacheInputs.forEach { input ->
-            assertTrue(Files.exists(input), input.toString())
-            Files.walk(input).use { paths ->
-                paths.filter(Files::isRegularFile).forEach { source ->
-                    val destination = home.resolve("caches/modules-2").resolve(dependencyCache.relativize(source))
-                    Files.createDirectories(destination.parent)
-                    val bytes = Files.readAllBytes(source)
-                    Files.write(destination, bytes)
-                    assertArrayEquals(bytes, Files.readAllBytes(source), "Dependency changed while copying: $source")
-                }
-            }
-        }
-    }
-
     private fun prepare(
         directory: Path,
         home: Path,
@@ -2086,15 +1817,9 @@ class MixinCompilationTests {
                 )
                 setProperty("privateHome", home.toFile().canonicalPath)
             }
-        assertEquals(17, Runtime.version().feature())
+        assertEquals(25, Runtime.version().feature())
         Files.newOutputStream(directory.resolve("environment.properties")).use { environment.store(it, "Actual test worker sources") }
         println("WORKER_ENV $environment")
-        if (scenario.startsWith("stub-")) {
-            seedDependencies(
-                home,
-                listOf("net.msrandom:java-expect-actual-annotations:1.0.0", "net.msrandom:class-extension-annotations:1.0.0"),
-            )
-        }
 
         fun put(
             name: String,
@@ -2106,6 +1831,21 @@ class MixinCompilationTests {
         }
         for (name in listOf("settings.gradle", "build.gradle", "gradle.properties", "artifact-identity.gradle")) {
             Files.copy(Path.of("integration-test/mixin-compilation/$name"), directory.resolve(name))
+        }
+        if (scenario.startsWith("stub-")) {
+            val modules = Path.of(System.getenv("GRADLE_RO_DEP_CACHE"), "modules-2/files-2.1/net.msrandom")
+            for (module in listOf("java-expect-actual-annotations", "class-extension-annotations")) {
+                val version = "1.0.0"
+                val destination = directory.resolve("repository/net/msrandom/$module/$version")
+                Files.createDirectories(destination)
+                for (extension in listOf("pom", "module", "jar")) {
+                    val filename = "$module-$version.$extension"
+                    val artifact = Files.walk(modules.resolve("$module/$version"), 2).use { files ->
+                        files.filter { it.fileName.toString() == filename }.toList().single()
+                    }
+                    Files.copy(artifact, destination.resolve(filename))
+                }
+            }
         }
         val metadata = Properties().apply { File(System.getProperty("fixture.metadata")).inputStream().use(::load) }
         val paths = metadata.getProperty("implementation-classpath").split(File.pathSeparator).map(::File)
