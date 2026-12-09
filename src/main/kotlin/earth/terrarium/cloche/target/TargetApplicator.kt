@@ -3,6 +3,7 @@ package earth.terrarium.cloche.target
 import earth.terrarium.cloche.ClocheExtension
 import earth.terrarium.cloche.addSourceDependency
 import earth.terrarium.cloche.addTarget
+import earth.terrarium.cloche.api.target.ClocheTarget
 import earth.terrarium.cloche.target.compilation.CommonCompilation
 import earth.terrarium.cloche.target.common.CommonTargetInternal
 import earth.terrarium.cloche.target.compilation.CommonTopLevelCompilation
@@ -19,6 +20,20 @@ import org.gradle.api.Project
 import org.gradle.kotlin.dsl.all
 import org.gradle.kotlin.dsl.listProperty
 
+private fun ClocheTarget.onEachCommonDependency(action: (CommonTargetInternal) -> Unit) {
+    val visited = mutableSetOf<ClocheTarget>(this)
+    fun visit(target: ClocheTarget) {
+        target.dependsOn.all {
+            val dependency = this as CommonTargetInternal
+            if (visited.add(dependency)) {
+                action(dependency)
+                visit(dependency)
+            }
+        }
+    }
+    visit(this)
+}
+
 internal fun applyTargets(project: Project, cloche: ClocheExtension) {
     cloche.targets.all {
         val target = this
@@ -27,10 +42,7 @@ internal fun applyTargets(project: Project, cloche: ClocheExtension) {
 
         addTarget(cloche, project, target)
 
-        target.dependsOn.all {
-            val dependency = this
-
-            dependency as CommonTargetInternal
+        target.onEachCommonDependency { dependency ->
 
             fun CommonTargetInternal.setDependenciesWithClient(targetClient: FabricClientSecondarySourceSets): CommonTopLevelCompilation {
                 targetClient.data.onConfigured {
@@ -158,10 +170,7 @@ internal fun applyTargets(project: Project, cloche: ClocheExtension) {
 
         commonTarget as CommonTargetInternal
 
-        commonTarget.dependsOn.all {
-            val dependency = this
-
-            dependency as CommonTargetInternal
+        commonTarget.onEachCommonDependency { dependency ->
 
             with(project) {
                 fun add(compilation: CompilationInternal, dependencyCompilation: CommonCompilation) {

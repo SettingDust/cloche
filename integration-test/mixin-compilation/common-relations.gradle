@@ -22,6 +22,12 @@ def mode = providers.gradleProperty('commonRelations').get()
 def left = cloche.fabric('left') { minecraftVersion.set('1.20.1'); loaderVersion.set('0.16.0'); mixinPreapplication.set(false) }
 def right = cloche.fabric('right') { minecraftVersion.set('1.20.2'); loaderVersion.set('0.16.0'); mixinPreapplication.set(false) }
 def common = cloche.common('common')
+def ancestor = cloche.common('ancestor')
+def middle = cloche.common('minecraft')
+def leaf = cloche.common('211')
+leaf.dependsOn(middle)
+left.dependsOn(leaf)
+middle.dependsOn(ancestor)
 def missing = mode.startsWith('missing-')
 if (!missing) {
     left.data.configure { }; left.getTest().configure { }
@@ -115,6 +121,11 @@ def observePair = { c, d, data ->
 }
 if (!missing) {
     tasks.register('verifyCommonRelations') {
+        doLast {
+            def parents = { target -> target.main.sourceSet.extensions.getByType(SourceSetStaticLinkageInfo).links }
+            assert parents(leaf).containsAll([middle.main.sourceSet, ancestor.main.sourceSet])
+            assert parents(left).containsAll([leaf.main.sourceSet, middle.main.sourceSet, ancestor.main.sourceSet])
+        }
         doLast {
             observePair(lc, left.main, false)
             observePair(left.data.value.get(), left.main, true)
