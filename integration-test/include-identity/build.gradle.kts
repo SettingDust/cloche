@@ -26,12 +26,12 @@ println(
     )} ${System.getProperty("java.home")} HOME ${gradle.gradleUserHomeDir}",
 )
 mapOf(
-    IncludedJarInfo::class.java to "minecraft-codev-includes-0.1.2+terrarium.0.6.5.jar",
-    IncludesJar::class.java to "minecraft-codev-includes-0.1.2+terrarium.0.6.5.jar",
-    IncludeTargetOrigin::class.java to "minecraft-codev-includes-0.1.2+terrarium.0.6.5.jar",
-    IncludeTargetSource::class.java to "minecraft-codev-includes-0.1.2+terrarium.0.6.5.jar",
-    ResolvedIncludeSource::class.java to "minecraft-codev-includes-0.1.2+terrarium.0.6.5.jar",
-    MinecraftCodevPlugin::class.java to "minecraft-codev-core-0.1.2+terrarium.0.7.3.jar",
+    IncludedJarInfo::class.java to "minecraft-codev-includes-0.1.3+terrarium.0.6.5.jar",
+    IncludesJar::class.java to "minecraft-codev-includes-0.1.3+terrarium.0.6.5.jar",
+    IncludeTargetOrigin::class.java to "minecraft-codev-includes-0.1.3+terrarium.0.6.5.jar",
+    IncludeTargetSource::class.java to "minecraft-codev-includes-0.1.3+terrarium.0.6.5.jar",
+    ResolvedIncludeSource::class.java to "minecraft-codev-includes-0.1.3+terrarium.0.6.5.jar",
+    MinecraftCodevPlugin::class.java to "minecraft-codev-core-0.1.3+terrarium.0.7.4.jar",
     Class.forName("net.msrandom.minecraftcodev.annotations.UnsafeForClient") to "side-annotations-1.0.1.jar",
 ).forEach { (type, expected) ->
     val source =

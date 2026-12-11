@@ -17,21 +17,7 @@ class DependencyRemapTests {
         val work = Files.createTempDirectory(parent.toPath(), "$loader-").toFile()
         val project = work.resolve("project")
         File("integration-test/dependency-remap").copyRecursively(project)
-        val home = work.resolve("gradle-home")
-        val downloads = File(System.getProperty("fixture.gradleUserHome"), "caches")
-        // Optional private download seed (e.g. downloads fetched while validating offline).
-        System.getenv("CLOCHE_${loader.uppercase()}_DOWNLOAD_HOME")?.let { path ->
-            val modules = File(path, "caches/modules-2")
-            for (directory in modules.listFiles().orEmpty().filter { it.isDirectory }) {
-                directory.copyRecursively(home.resolve("caches/modules-2/${directory.name}"))
-            }
-        }
-        // Only raw downloads. Never seed transforms, build cache, extracted games or cached-operations.
-        val raw = System.getenv("CLOCHE_CODEV_DOWNLOADS")?.let(::File) ?: downloads.resolve("minecraft-codev")
-        for (name in listOf("download-cache", "metadata-rule-download-cache", "version-metadata", "version-manifest.json")) {
-            val source = raw.resolve(name)
-            if (source.exists()) source.copyRecursively(home.resolve("caches/minecraft-codev/$name"))
-        }
+        val home = File(System.getProperty("fixture.gradleUserHome"))
         fun run(label: String, vararg args: String, fail: Boolean = false): BuildResult {
             val options = mutableListOf("--no-configuration-cache", "--no-build-cache", "--stacktrace", "-Ploader=$loader",
                 "-Pmetadata=${System.getProperty("fixture.metadata")}", "--gradle-user-home", home.absolutePath)
@@ -40,8 +26,7 @@ class DependencyRemapTests {
             if (System.getProperty("fixture.offline").toBoolean()) options.add("--offline")
             System.getProperty("fixture.toolchains")?.let { options.add("-Porg.gradle.java.installations.paths=$it") }
             val runner = GradleRunner.create().withGradleInstallation(File(System.getProperty("fixture.gradleHome")))
-                .withTestKitDir(work.resolve("test-kit")).withProjectDir(project).withArguments(options + args)
-                .withEnvironment(System.getenv() + ("GRADLE_RO_DEP_CACHE" to downloads.absolutePath))
+                .withTestKitDir(home).withProjectDir(project).withArguments(options + args)
             return try {
                 (if (fail) runner.buildAndFail() else runner.build()).also { work.resolve("$label.log").writeText(it.output) }
             } catch (e: Exception) { throw AssertionError("$loader $label in $work", e) }

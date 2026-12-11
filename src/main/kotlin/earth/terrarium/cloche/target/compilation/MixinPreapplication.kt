@@ -30,7 +30,9 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.kotlin.dsl.register
 import org.gradle.kotlin.dsl.registerTransform
+import org.gradle.work.DisableCachingByDefault
 
+@DisableCachingByDefault(because = "Source selection depends on absolute artifact paths")
 private abstract class SelectMixinSources : TransformAction<SelectMixinSources.Parameters> {
     interface Parameters : StripMixins.Parameters {
         @get:InputFiles
@@ -48,13 +50,15 @@ private abstract class SelectMixinSources : TransformAction<SelectMixinSources.P
             outputs.file(input)
             return
         }
-        val source = inputFile
-        val records = parameters
-        object : StripMixins() {
-            override val inputFile = source
+        SelectedSourceStripper(inputFile, parameters).transform(outputs)
+    }
 
-            override fun getParameters(): StripMixins.Parameters = records
-        }.transform(outputs)
+    @DisableCachingByDefault(because = "Invoked directly for an artifact selected by absolute path")
+    private class SelectedSourceStripper(
+        override val inputFile: Provider<FileSystemLocation>,
+        private val records: Parameters,
+    ) : StripMixins() {
+        override fun getParameters(): StripMixins.Parameters = records
     }
 }
 
