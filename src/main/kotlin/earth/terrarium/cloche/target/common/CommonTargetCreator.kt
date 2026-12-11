@@ -85,6 +85,7 @@ internal fun createCommonTarget(
         val generateStub = projectContext.tasks.register<GenerateStubApi>(name) {
             group = "minecraft-stubs"
             preserveMethodBodies.convention(true)
+            reuseIdenticalArtifacts.set(true)
 
             val jarName = compilation.capabilitySuffix.map {
                 "${commonTarget.capabilitySuffix}-$it"
@@ -112,7 +113,7 @@ internal fun createCommonTarget(
             dependsOn(consumptions.map { participants -> participants.map { it.preparation } })
         }
 
-        return projectContext.fileTree(generateStub.flatMap(GenerateStubApi::outputDirectory)).builtBy(generateStub)
+        return projectContext.files(generateStub.map { it.commonClasspath }).builtBy(generateStub)
     }
 
     fun addCompilation(
