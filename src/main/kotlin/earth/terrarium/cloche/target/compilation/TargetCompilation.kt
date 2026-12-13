@@ -6,6 +6,7 @@ import earth.terrarium.cloche.api.attributes.CompilationAttributes
 import earth.terrarium.cloche.api.attributes.IncludeTransformationStateAttribute
 import earth.terrarium.cloche.api.attributes.ModDistribution
 import earth.terrarium.cloche.api.target.ClocheTarget
+import earth.terrarium.cloche.api.target.NeoforgeTarget
 import earth.terrarium.cloche.cloche
 import earth.terrarium.cloche.target.MinecraftTargetInternal
 import earth.terrarium.cloche.target.addCollectedDependencies
@@ -145,6 +146,7 @@ internal fun Project.registerAccessWidening(
     compileFiles: FileCollection,
     explicitWideners: FileCollection,
     remapHelpers: FileCollection,
+    generateNeoForgeInterfaceInjectionData: Boolean = false,
 ): TaskProvider<AccessWiden> =
     tasks.register<AccessWiden>(taskName) {
         group = "minecraft-transforms"
@@ -153,7 +155,15 @@ internal fun Project.registerAccessWidening(
         this.namedSource.set(namedSource)
         dependsOn(remapNamespace.map { if (it.isEmpty()) emptyList() else listOf(remapHelpers) })
         accessWideners.from(compileFiles, explicitWideners)
+        localAccessWideners.setFrom(explicitWideners)
         outputFile.set(outputDirectory.zip(input) { dir, file -> dir.file(file.asFile.name) })
+        if (generateNeoForgeInterfaceInjectionData) {
+            neoForgeInterfaceInjectionData.set(
+                outputDirectory.zip(input) { dir, file ->
+                    dir.file("${file.asFile.nameWithoutExtension}-interfaceinjection.json")
+                },
+            )
+        }
     }
 
 internal data class AccessWidenedGames(
@@ -173,6 +183,7 @@ internal fun Project.registerMinecraftAccessWidening(
     compileFiles: FileCollection,
     explicitWideners: FileCollection,
     remapHelpers: FileCollection,
+    generateNeoForgeInterfaceInjectionData: Boolean = false,
 ): AccessWidenedGames {
     val selected =
         primary.map { part ->
@@ -192,6 +203,7 @@ internal fun Project.registerMinecraftAccessWidening(
         compileFiles,
         explicitWideners,
         remapHelpers,
+        generateNeoForgeInterfaceInjectionData,
     )
     val primaryTask = widen(null, selected.flatMap { selectGame(namedGames, it) })
     val primaryFile = primaryTask.flatMap(AccessWiden::outputFile)
@@ -419,6 +431,9 @@ internal abstract class TargetCompilation<T : MinecraftTargetInternal>
             val namedGames = _info.namedGames
             val namedMinecraftFile = _info.primaryGame.flatMap { selectGame(namedGames, it) }
             val compileFiles = project.files(getRawNonProjectArtifacts(compileConfiguration).map { it.files })
+            val injectionData = (target as? NeoforgeTarget)?.let { neo ->
+                project.files(neo.interfaceInjectionData, project.dependencyInjectionData(compileConfiguration))
+            }
             val namedSource = target.minecraftVersion.map(::isUnobfuscatedVersion)
             val remapHelpers = project.getUnmappedClasspath(project.configurations.named(sourceSet.runtimeClasspathConfigurationName))
             val aw =
@@ -433,8 +448,13 @@ internal abstract class TargetCompilation<T : MinecraftTargetInternal>
                     compileFiles,
                     project.files(project.provider { accessWideners }),
                     remapHelpers,
+                    target is NeoforgeTarget,
                 )
             val primary = aw.primaryTask
+            if (injectionData != null) {
+                primary.configure { dependencyInterfaceInjections.from(injectionData) }
+                aw.otherTask?.configure { dependencyInterfaceInjections.from(injectionData) }
+            }
             val primaryFile = primary.flatMap(AccessWiden::outputFile)
 
             fun files(parts: List<Provider<RegularFile>>): Provider<List<RegularFile>> =
@@ -453,7 +473,9 @@ internal abstract class TargetCompilation<T : MinecraftTargetInternal>
                             compileFiles,
                             project.files(project.provider { target.accessWideners }),
                             remapHelpers,
-                        ).flatMap(AccessWiden::outputFile)
+                        ).also { task ->
+                            if (injectionData != null) task.configure { dependencyInterfaceInjections.from(injectionData) }
+                        }.flatMap(AccessWiden::outputFile)
                 }
             val runtimeExtra =
                 _info.side.flatMap { side ->

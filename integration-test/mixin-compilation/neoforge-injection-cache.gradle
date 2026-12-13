@@ -1,0 +1,54 @@
+import earth.terrarium.cloche.ClochePlugin
+import net.msrandom.minecraftcodev.forge.task.ResolvePatchedMinecraft
+
+buildscript {
+    def metadata = new Properties()
+    file(providers.gradleProperty('clocheClasspathMetadata').get()).withInputStream { metadata.load(it) }
+    dependencies { classpath files(metadata.getProperty('implementation-classpath').split(java.util.regex.Pattern.quote(File.pathSeparator))) }
+}
+
+net.msrandom.minecraftcodev.core.MinecraftComponentMetadataRuleKt.getVersionList(
+    new File(gradle.gradleUserHomeDir, 'caches/minecraft-codev').toPath(),
+    'https://launchermeta.mojang.com/mc/game/version_manifest_v2.json', true)
+group = 'probe'
+version = '1'
+apply plugin: ClochePlugin
+repositories { maven { url = uri('repository') } }
+cloche.metadata.modId.set('injection_cache')
+def target = cloche.singleTarget { c -> c.neoforge { t ->
+    t.minecraftVersion.set('26.1')
+    t.loaderVersion.set('second')
+    t.mixinPreapplication.set(true)
+    t.accessWideners.from(file('input/game.accesswidener'), file('input/game.ct'))
+    t.interfaceInjectionData.from(file('input/extra.json'))
+    t.dependencies { d ->
+        d.modCompileOnly.add('probe:variant-injection:1')
+        d.modCompileOnly.add('probe:embedded-injection:1')
+    }
+} }
+
+// Replace remote platform inputs only. Keep the real compile graph and AccessWiden action.
+configurations.configureEach {
+    dependencies.removeIf { it.group == 'net.msrandom' && it.name in ['java-expect-actual-annotations', 'class-extension-annotations'] }
+}
+configurations.named('minecraftLibraries') { dependencies.clear() }
+configurations.named('forgeUniversal') { dependencies.clear() }
+configurations.named('patches') { dependencies.clear() }
+configurations.named('mappings') {
+    dependencies.clear()
+    dependencies.add(project.dependencies.create(project.files('input/mappings.tiny')))
+}
+configurations.named(target.main.sourceSet.apiConfigurationName) {
+    dependencies.removeIf { it.group == 'net.neoforged' && it.name == 'neoforge' }
+}
+def fixtureJar = file('input/common.jar')
+tasks.withType(ResolvePatchedMinecraft).configureEach {
+    actions.clear()
+    universal.setFrom([]); patches.setFrom([]); libraries.setFrom([])
+    inputs.file(fixtureJar)
+    doLast {
+        def destination = output.get().asFile
+        destination.parentFile.mkdirs()
+        destination.bytes = fixtureJar.bytes
+    }
+}
