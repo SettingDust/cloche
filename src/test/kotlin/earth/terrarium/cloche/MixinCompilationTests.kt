@@ -1,6 +1,7 @@
 package earth.terrarium.cloche
 
 import org.gradle.testkit.runner.GradleRunner
+import org.gradle.testkit.runner.TaskOutcome
 import org.gradle.testkit.runner.UnexpectedBuildFailure
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
@@ -909,6 +910,51 @@ class MixinCompilationTests {
 
         publish("variant-injection", embedded = "lang/Cloneable", variant = "io/Serializable")
         publish("embedded-injection", embedded = "lang/AutoCloseable")
+    }
+
+    @Test
+    fun neoForgeInterfaceInjectionReusesConfigurationCache() {
+        val directory = Files.createTempDirectory(Path.of(System.getProperty("fixture.metadata")).parent.parent, "injection-cc-")
+        val home = directory.resolve("private-home")
+        prepare(directory, home, "direct", recordInvocations = false)
+        publishInjectionDependencies(directory)
+        Files.writeString(directory.resolve("input/game.ct"), "classTweaker v1 named\ninject-interface named/Game java/lang/Runnable\n")
+        val explicit = directory.resolve("input/extra.json")
+        Files.writeString(explicit, """{"named/Game":"java/util/function/Supplier<java.lang.String>"}""")
+        Files.copy(
+            Path.of("integration-test/mixin-compilation/neoforge-injection-cache.gradle"),
+            directory.resolve("build.gradle"),
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+        )
+
+        val runner = GradleRunner.create().withProjectDir(directory.toFile()).withTestKitDir(home.toFile()).withArguments(
+            "accessWidenMinecraft", "--offline", "--stacktrace", "--console=plain", "--max-workers=2", "--no-build-cache",
+            "--configuration-cache", "--configuration-cache-problems=fail",
+            "-g", home.toString(), "-PclocheClasspathMetadata=${directory.resolve("classpath.properties")}",
+        )
+        fun verify(label: String, cache: String, outcome: TaskOutcome, argument: String) {
+            val result = runner.build()
+            Files.writeString(directory.resolve("$label.log"), result.output)
+            assertTrue(result.output.contains("Configuration cache entry $cache"), result.output)
+            assertEquals(outcome, result.task(":accessWidenMinecraft")?.outcome, result.output)
+            val jar = directory.resolve("build/minecraft/main").toFile().listFiles()!!.single { it.extension == "jar" }
+            java.net.URLClassLoader(arrayOf(jar.toURI().toURL()), ClassLoader.getPlatformClassLoader()).use { loader ->
+                val interfaces = loader.loadClass("named.Game").genericInterfaces.map { it.typeName }.toSet()
+                assertEquals(
+                    setOf(
+                        "java.lang.Runnable", "java.io.Serializable", "java.lang.AutoCloseable", "java.util.RandomAccess",
+                        "java.util.function.Supplier<java.lang.$argument>",
+                    ),
+                    interfaces,
+                    label,
+                )
+            }
+        }
+
+        verify("cold", "stored", TaskOutcome.SUCCESS, "String")
+        verify("warm", "reused", TaskOutcome.UP_TO_DATE, "String")
+        Files.writeString(explicit, """{"named/Game":"java/util/function/Supplier<java.lang.Integer>"}""")
+        verify("changed", "reused", TaskOutcome.SUCCESS, "Integer")
     }
 
     @Test
@@ -1846,10 +1892,14 @@ class MixinCompilationTests {
         home: Path,
         scenario: String,
         classifier: Boolean = false,
+        recordInvocations: Boolean = true,
     ) {
         val prepareStarted = System.nanoTime()
-        Files.createDirectories(home.resolve("init.d"))
-        Files.copy(Path.of("integration-test/mixin-compilation/invocation.gradle"), home.resolve("init.d/fixture-invocation.gradle"))
+        // The invocation recorder registers a buildFinished listener, unsupported by configuration cache.
+        if (recordInvocations) {
+            Files.createDirectories(home.resolve("init.d"))
+            Files.copy(Path.of("integration-test/mixin-compilation/invocation.gradle"), home.resolve("init.d/fixture-invocation.gradle"))
+        }
         val testKit =
             Path
                 .of(
