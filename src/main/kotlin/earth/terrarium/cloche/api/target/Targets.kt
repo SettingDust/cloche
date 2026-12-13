@@ -8,6 +8,7 @@ import earth.terrarium.cloche.api.target.compilation.FabricIncludedClient
 import earth.terrarium.cloche.api.target.compilation.ForgeCompilation
 import earth.terrarium.cloche.api.target.compilation.FabricSecondarySourceSets
 import org.gradle.api.Action
+import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.provider.Property
 
 @JvmDefaultWithoutCompatibility
@@ -40,4 +41,7 @@ interface ForgeLikeTarget : MinecraftTarget, ForgeCompilation {
 }
 
 interface ForgeTarget : ForgeLikeTarget
-interface NeoforgeTarget : ForgeLikeTarget
+interface NeoforgeTarget : ForgeLikeTarget {
+    /** Additional JST JSON files to apply alongside automatically selected dependency data. */
+    val interfaceInjectionData: ConfigurableFileCollection
+}

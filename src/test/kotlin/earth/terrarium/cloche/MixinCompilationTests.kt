@@ -851,6 +851,66 @@ class MixinCompilationTests {
         }
     }
 
+    private fun publishInjectionDependencies(directory: Path) {
+        fun publish(module: String, embedded: String, variant: String? = null) {
+            val repo = Files.createDirectories(directory.resolve("repository/probe/$module/1"))
+            val jar = "$module-1.jar"
+            fun json(name: String) = """{"named/Game":["java/$name"]}"""
+            JarOutputStream(Files.newOutputStream(repo.resolve(jar))).use { out ->
+                out.putNextEntry(JarEntry("META-INF/interfaceinjection.json"))
+                out.write(json(embedded).toByteArray())
+                out.closeEntry()
+                if (variant != null) {
+                    out.putNextEntry(JarEntry("fabric.mod.json"))
+                    out.write("""{"schemaVersion":1,"id":"probe","version":"1","accessWidener":"api.ct"}""".toByteArray())
+                    out.closeEntry()
+                    out.putNextEntry(JarEntry("api.ct"))
+                    out.write((
+                        "classTweaker v1 named\n" +
+                            "transitive-inject-interface named/Game java/util/RandomAccess\n" +
+                            "inject-interface named/Game java/io/Closeable\n"
+                    ).toByteArray())
+                    out.closeEntry()
+                }
+            }
+            Files.writeString(
+                repo.resolve("$module-1.pom"),
+                """
+                <project>
+                  <!-- do_not_remove: published-with-gradle-metadata -->
+                  <modelVersion>4.0.0</modelVersion>
+                  <groupId>probe</groupId><artifactId>$module</artifactId><version>1</version>
+                </project>
+                """.trimIndent(),
+            )
+            val variants = mutableListOf<String>()
+            for (usage in listOf("java-api", "java-runtime")) {
+                variants += """
+                    {"name":"$usage","attributes":{"org.gradle.category":"library","org.gradle.usage":"$usage","org.gradle.libraryelements":"jar"},
+                     "files":[{"name":"$jar","url":"$jar"}]}
+                """.trimIndent()
+            }
+            if (variant != null) {
+                val file = "$module-1-interfaceinjection.json"
+                Files.writeString(repo.resolve(file), json(variant))
+                variants += """
+                    {"name":"interfaceInjectionDataElements","attributes":{"org.gradle.category":"interfaceinjection"},
+                     "files":[{"name":"$file","url":"$file"}]}
+                """.trimIndent()
+            }
+            Files.writeString(
+                repo.resolve("$module-1.module"),
+                """
+                {"formatVersion":"1.1","component":{"group":"probe","module":"$module","version":"1"},
+                 "variants":[${variants.joinToString(",")}]}
+                """.trimIndent(),
+            )
+        }
+
+        publish("variant-injection", embedded = "lang/Cloneable", variant = "io/Serializable")
+        publish("embedded-injection", embedded = "lang/AutoCloseable")
+    }
+
     @Test
     fun joinedConsumersProduceAndUseSingleClientShard() {
         for (loader in listOf("forge", "neoforge")) {
@@ -870,10 +930,23 @@ class MixinCompilationTests {
                     directory.resolve("input/game.ct"),
                     "classTweaker v1 named\ninject-interface named/Game java/lang/Runnable\n",
                 )
+                val dependencyChecks = if (loader == "neoforge") {
+                    publishInjectionDependencies(directory)
+                    Files.writeString(directory.resolve("input/extra.json"),
+                        """{"named/Game":"java/util/function/Supplier<java.lang.String>"}""",
+                    )
+                    "java.io.Serializable variant = g; AutoCloseable embedded = g; " +
+                        "java.util.RandomAccess transitiveApi = g; java.util.function.Supplier<String> supplier = g; " +
+                        "String value = supplier.get();"
+                } else {
+                    ""
+                }
                 Files.writeString(
                     directory.resolve("JoinedConsume.java"),
                     if (enabled) {
-                        "public class JoinedConsume { int use(named.Game g) { Runnable r = g; probe.Ref ref = g; return ref.callRef(); } }"
+                        "public class JoinedConsume { int use(named.Game g) { Runnable r = g; $dependencyChecks probe.Ref ref = g; return ref.callRef(); } }"
+                    } else if (loader == "neoforge") {
+                        "public class JoinedConsume { void use(named.Game g) { $dependencyChecks } }"
                     } else {
                         "public class JoinedConsume { named.Game game; }"
                     },

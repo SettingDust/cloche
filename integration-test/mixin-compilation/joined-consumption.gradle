@@ -33,7 +33,14 @@ def target = cloche.singleTarget { c -> c."$loader" { t ->
     t.mixinPreapplication.set(!enabled)
     t.accessWideners.from(file('input/game.accesswidener'))
     t.accessWideners.from(file('input/game.ct'))
-    t.dependencies { d -> d.modCompileOnly.add('probe:ref:1') }
+    if (loader == 'neoforge') t.interfaceInjectionData.from(file('input/extra.json'))
+    t.dependencies { d ->
+        d.modCompileOnly.add('probe:ref:1')
+        if (loader == 'neoforge') {
+            d.modCompileOnly.add('probe:variant-injection:1')
+            d.modCompileOnly.add('probe:embedded-injection:1')
+        }
+    }
 } }
 
 if (loader == 'neoforge') {
@@ -125,6 +132,17 @@ tasks.register('verifyJoinedConsumption') {
         def operation = c.preapplyMixinsTasks.get().first().get()
         def runtimeGame = c.finalMinecraftFile.get().asFile
         def compileGame = c.compileMinecraftFiles.get().first().asFile
+        if (loader == 'neoforge') {
+            new ZipFile(compileGame).withCloseable { zip ->
+                def game = new org.objectweb.asm.ClassReader(zip.getInputStream(zip.getEntry('named/Game.class')))
+                assert game.interfaces.contains('java/io/Serializable')
+                assert game.interfaces.contains('java/lang/AutoCloseable')
+                assert game.className == 'named/Game'
+                assert game.interfaces.contains('java/util/RandomAccess')
+                assert !game.interfaces.contains('java/io/Closeable') : 'Non-transitive CT declarations must stay private'
+                assert !game.interfaces.contains('java/lang/Cloneable') : 'Published injection data must override the embedded file'
+            }
+        }
         assert (runtimeGame != compileGame) == enabled
         assert file('build/classes/java/main/JoinedConsume.class').isFile()
         def classpath = legacy.get().classpath.files
