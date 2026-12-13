@@ -6,6 +6,7 @@ import earth.terrarium.cloche.api.attributes.CompilationAttributes
 import earth.terrarium.cloche.api.attributes.IncludeTransformationStateAttribute
 import earth.terrarium.cloche.api.attributes.ModDistribution
 import earth.terrarium.cloche.api.target.ClocheTarget
+import earth.terrarium.cloche.api.target.NeoforgeTarget
 import earth.terrarium.cloche.cloche
 import earth.terrarium.cloche.target.MinecraftTargetInternal
 import earth.terrarium.cloche.target.addCollectedDependencies
@@ -145,6 +146,7 @@ internal fun Project.registerAccessWidening(
     compileFiles: FileCollection,
     explicitWideners: FileCollection,
     remapHelpers: FileCollection,
+    generateNeoForgeInterfaceInjectionData: Boolean = false,
 ): TaskProvider<AccessWiden> =
     tasks.register<AccessWiden>(taskName) {
         group = "minecraft-transforms"
@@ -154,6 +156,13 @@ internal fun Project.registerAccessWidening(
         dependsOn(remapNamespace.map { if (it.isEmpty()) emptyList() else listOf(remapHelpers) })
         accessWideners.from(compileFiles, explicitWideners)
         outputFile.set(outputDirectory.zip(input) { dir, file -> dir.file(file.asFile.name) })
+        if (generateNeoForgeInterfaceInjectionData) {
+            neoForgeInterfaceInjectionData.set(
+                outputDirectory.zip(input) { dir, file ->
+                    dir.file("${file.asFile.nameWithoutExtension}-interfaceinjection.json")
+                },
+            )
+        }
     }
 
 internal data class AccessWidenedGames(
@@ -173,6 +182,7 @@ internal fun Project.registerMinecraftAccessWidening(
     compileFiles: FileCollection,
     explicitWideners: FileCollection,
     remapHelpers: FileCollection,
+    generateNeoForgeInterfaceInjectionData: Boolean = false,
 ): AccessWidenedGames {
     val selected =
         primary.map { part ->
@@ -192,6 +202,7 @@ internal fun Project.registerMinecraftAccessWidening(
         compileFiles,
         explicitWideners,
         remapHelpers,
+        generateNeoForgeInterfaceInjectionData,
     )
     val primaryTask = widen(null, selected.flatMap { selectGame(namedGames, it) })
     val primaryFile = primaryTask.flatMap(AccessWiden::outputFile)
@@ -433,6 +444,7 @@ internal abstract class TargetCompilation<T : MinecraftTargetInternal>
                     compileFiles,
                     project.files(project.provider { accessWideners }),
                     remapHelpers,
+                    target is NeoforgeTarget,
                 )
             val primary = aw.primaryTask
             val primaryFile = primary.flatMap(AccessWiden::outputFile)

@@ -2,6 +2,7 @@ import earth.terrarium.cloche.target.compilation.GamePart
 import earth.terrarium.cloche.ClochePlugin
 import earth.terrarium.cloche.target.compilation.GameShards
 import net.msrandom.minecraftcodev.forge.task.ResolvePatchedMinecraft
+import net.msrandom.minecraftcodev.accesswidener.AccessWiden
 import net.msrandom.minecraftcodev.forge.task.GenerateForgeClientExtra
 import net.msrandom.minecraftcodev.mixins.task.Mixin
 import net.msrandom.minecraftcodev.mixins.StripMixins
@@ -31,8 +32,22 @@ def target = cloche.singleTarget { c -> c."$loader" { t ->
     t.loaderVersion.set('first')
     t.mixinPreapplication.set(!enabled)
     t.accessWideners.from(file('input/game.accesswidener'))
+    t.accessWideners.from(file('input/game.ct'))
     t.dependencies { d -> d.modCompileOnly.add('probe:ref:1') }
 } }
+
+if (loader == 'neoforge') {
+    tasks.withType(AccessWiden).configureEach { accessWidenTask ->
+        if (accessWidenTask.neoForgeInterfaceInjectionData.isPresent()) {
+            accessWidenTask.doLast {
+                def generated = accessWidenTask.neoForgeInterfaceInjectionData.get().asFile
+                assert generated.isFile(): "Missing JST interface injection data: $generated"
+                assert new JsonSlurper().parse(generated) == ['named/Game': ['java/lang/Runnable']]
+                println "NEOFORGE_INTERFACE_INJECTION_DATA $generated"
+            }
+        }
+    }
+}
 cloche.metadata.modId.set('joined_consumer')
 target.mixinPreapplication.set(enabled)
 target.loaderVersion.set('second')

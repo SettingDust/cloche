@@ -867,9 +867,13 @@ class MixinCompilationTests {
                     Files.writeString(mappings, Files.readString(mappings).replace("intermediary", "srg"))
                 }
                 Files.writeString(
+                    directory.resolve("input/game.ct"),
+                    "classTweaker v1 named\ninject-interface named/Game java/lang/Runnable\n",
+                )
+                Files.writeString(
                     directory.resolve("JoinedConsume.java"),
                     if (enabled) {
-                        "public class JoinedConsume { int use(named.Game g) { probe.Ref ref = g; return ref.callRef(); } }"
+                        "public class JoinedConsume { int use(named.Game g) { Runnable r = g; probe.Ref ref = g; return ref.callRef(); } }"
                     } else {
                         "public class JoinedConsume { named.Game game; }"
                     },
@@ -901,6 +905,9 @@ class MixinCompilationTests {
                             ).build()
                     Files.writeString(directory.resolve("consumption.log"), result.output)
                     assertTrue(result.output.contains("VERIFIED_JOINED_CONSUMPTION $loader $enabled"), result.output)
+                    if (loader == "neoforge") {
+                        assertTrue(result.output.contains("NEOFORGE_INTERFACE_INJECTION_DATA"), result.output)
+                    }
                     assertTrue(result.output.contains("JOINED_RAW_PRODUCED"), result.output)
                     assertTrue(result.output.contains("JOINED_EXTRA_PRODUCED"), result.output)
                 } catch (failure: UnexpectedBuildFailure) {
