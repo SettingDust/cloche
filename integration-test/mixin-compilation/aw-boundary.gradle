@@ -32,10 +32,10 @@ def raw = files(external)
 def wideners = files(explicit)
 def remapHelpers = files(helpers)
 def named = new GameShards.Split(common, client)
-def result = TargetCompilationKt.registerMinecraftAccessWidening(project, 'probe', 'data', dir, providers.provider { false }, ns, named, selected, raw, wideners, remapHelpers)
+def result = TargetCompilationKt.registerMinecraftAccessWidening(project, 'probe', 'data', dir, providers.provider { false }, ns, named, selected, raw, wideners, remapHelpers, false)
 def joinedPrimary = objects.property(GamePart)
 joinedPrimary.set(GamePart.JOINED)
-def joined = TargetCompilationKt.registerMinecraftAccessWidening(project, 'joinedProbe', null, dir.map { it.dir('joined') }, providers.provider { false }, ns, new GameShards.Joined(common), joinedPrimary, raw, wideners, remapHelpers)
+def joined = TargetCompilationKt.registerMinecraftAccessWidening(project, 'joinedProbe', null, dir.map { it.dir('joined') }, providers.provider { false }, ns, new GameShards.Joined(common), joinedPrimary, raw, wideners, remapHelpers, false)
 assert namedReads == 0 && primaryReads == 0 && namespaceReads == 0
 assert result.awGames instanceof GameShards.Split
 assert joined.awGames instanceof GameShards.Joined
