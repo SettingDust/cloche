@@ -56,7 +56,7 @@ dependencies {
     implementation(group = "net.msrandom", name = "minecraft-codev-runs", version = "0.1.3+terrarium.0.7.2")
     implementation(group = "net.msrandom", name = "minecraft-codev-access-widener", version = "0.1.5+terrarium.0.6.3")
     implementation(group = "net.msrandom", name = "minecraft-codev-remapper", version = "0.1.4+terrarium.0.7.2")
-    implementation(group = "net.msrandom", name = "minecraft-codev-decompiler", version = "0.1.4+terrarium.0.6.0")
+    implementation(group = "net.msrandom", name = "minecraft-codev-decompiler", version = "0.1.5+terrarium.0.6.0")
     implementation(group = "net.msrandom", name = "minecraft-codev-includes", version = "0.1.3+terrarium.0.6.5")
 
     implementation(group = "net.msrandom", name = "class-extensions-gradle-plugin", version = "1.0.12")
