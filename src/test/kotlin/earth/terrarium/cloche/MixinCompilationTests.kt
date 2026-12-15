@@ -178,6 +178,20 @@ class MixinCompilationTests {
     }
 
     @Test
+    fun loaderLibrariesContributeModsWithoutPromotingOrdinaryDependencies() {
+        val directory = Files.createTempDirectory(Path.of(System.getProperty("fixture.metadata")).parent.parent, "loader-")
+        val home = directory.resolve("private-home")
+        prepare(directory, home, "loader")
+        val result = GradleRunner.create().withProjectDir(directory.toFile()).withTestKitDir(home.toFile())
+            .withArguments("preapplyCommonMixins", "--offline", "--stacktrace", "--no-configuration-cache",
+                "-g", home.toString(), "-PclocheClasspathMetadata=${directory.resolve("classpath.properties")}", "-Pscenario=loader")
+            .build()
+        val sources = result.output.lineSequence().single { it.startsWith("SOURCES ") }
+        assertTrue("installerMod-1" in sources, sources)
+        assertFalse("ordinaryMod-1" in sources || "installerLib-1" in sources, sources)
+    }
+
+    @Test
     fun previewConsumersKeepRealFilesAndPairedRecords() {
         val invocation = Path.of(System.getProperty("fixture.metadata")).parent.parent
         // on/off preview assertions share the classifier success graph below.
@@ -968,6 +982,17 @@ class MixinCompilationTests {
                     )
                 val home = directory.resolve("private-home")
                 prepare(directory, home, if (loader == "forge") "sides" else "direct")
+                val refJar = directory.resolve("repository/probe/ref/1/ref-1.jar")
+                java.nio.file.FileSystems.newFileSystem(refJar).use { fs ->
+                    val metadata = fs.getPath("/META-INF/jarjar/metadata.json")
+                    Files.createDirectories(metadata.parent)
+                    Files.writeString(metadata, """{"jars":[{"path":"META-INF/jars/core.jar"}]}""")
+                    val core = fs.getPath("/META-INF/jars/core.jar")
+                    Files.createDirectories(core.parent)
+                    JarOutputStream(Files.newOutputStream(core)).use { jar ->
+                        jar.putNextEntry(JarEntry("core-marker"))
+                    }
+                }
                 if (loader == "forge") {
                     val mappings = directory.resolve("input/mappings.tiny")
                     Files.writeString(mappings, Files.readString(mappings).replace("intermediary", "srg"))
@@ -1021,6 +1046,7 @@ class MixinCompilationTests {
                                 "-PclocheClasspathMetadata=${directory.resolve("classpath.properties")}",
                                 "-PjoinedLoader=$loader",
                                 "-PjoinedEnabled=$enabled",
+                                "-PverifyNestedLibrary=true",
                             ).build()
                     Files.writeString(directory.resolve("consumption.log"), result.output)
                     assertTrue(result.output.contains("VERIFIED_JOINED_CONSUMPTION $loader $enabled"), result.output)
@@ -1942,7 +1968,17 @@ class MixinCompilationTests {
                 for (extension in listOf("pom", "module", "jar")) {
                     val filename = "$module-$version.$extension"
                     val artifact = Files.walk(modules.resolve("$module/$version"), 2).use { files ->
-                        files.filter { it.fileName.toString() == filename }.toList().single()
+                        val candidates = files.filter { it.fileName.toString() == filename }.toList()
+                        if (extension == "jar" && candidates.size > 1) {
+                            // Different repositories can cache different bytes for the same coordinate.
+                            val metadata = Files.readString(destination.resolve("$module-$version.module"))
+                            candidates.single { candidate ->
+                                val digest = java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(candidate))
+                                metadata.contains(java.util.HexFormat.of().formatHex(digest))
+                            }
+                        } else {
+                            candidates.single()
+                        }
                     }
                     Files.copy(artifact, destination.resolve(filename))
                 }
@@ -2145,6 +2181,15 @@ class MixinCompilationTests {
                 "$location.pom",
                 "<project><modelVersion>4.0.0</modelVersion><groupId>$moduleGroup</groupId><artifactId>$artifactName</artifactId><version>1</version>${if (name == "plain") "<dependencies><dependency><groupId>probe</groupId><artifactId>transitive</artifactId><version>1</version></dependency></dependencies>" else ""}</project>",
             )
+        }
+        if (scenario == "loader") {
+            val loader = "repository/net/fabricmc/fabric-loader/0.16.0/fabric-loader-0.16.0"
+            jar("$loader.jar", null, emptyMap())
+            put("$loader.pom", "<project><modelVersion>4.0.0</modelVersion><groupId>net.fabricmc</groupId><artifactId>fabric-loader</artifactId><version>0.16.0</version></project>")
+            put("$loader.json", """{"libraries":{"common":[{"name":"probe:installerMod:1"},{"name":"probe:installerLib:1"}],"server":[],"client":[]},"mainClass":{"client":"Client","server":"Server"}}""")
+            module("installerMod", emptyMap(), """{"package":"installer","mixins":[],"minVersion":"0.8"}""")
+            module("installerLib", emptyMap(), null)
+            module("ordinaryMod", emptyMap(), """{"package":"ordinary","mixins":[]}""")
         }
         val selector = if (direct) "namedA" else "alias"
         val refConfig = """{"required":true,"package":"probe","compatibilityLevel":"JAVA_17","mixins":["Ref"],"server":["Unapplied"]${if (direct) "" else ",\"refmap\":\"root-refmap.json\""}}"""

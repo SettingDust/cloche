@@ -111,6 +111,12 @@ gradle.taskGraph.whenReady { graph ->
 tasks.withType(Mixin).configureEach {
     doFirst {
         assert side.get() == 'CLIENT'
+        if (project.hasProperty('verifyNestedLibrary')) {
+            def nested = classpath.files.findAll { it.parentFile.name == 'mixin-libraries' }
+            assert nested.size() == 1
+            assert !mixinFiles.files.contains(nested.first())
+            new ZipFile(nested.first()).withCloseable { assert it.getEntry('core-marker') != null }
+        }
         [Mixin, StripMixins, Class.forName('net.msrandom.minecraftcodev.mixins.ProduceMixinsKt'), Class.forName('net.msrandom.minecraftcodev.mixins.MixinRuntimeFailure')].each { type ->
             def source = new File(type.protectionDomain.codeSource.location.toURI())
             assert source.bytes == pluginFiles.find { it.name.startsWith('minecraft-codev-mixins-') }.bytes
@@ -118,7 +124,7 @@ tasks.withType(Mixin).configureEach {
         }
         assert StripMixins.Parameters.getMethod('getRemovalsFile').returnType == org.gradle.api.file.ConfigurableFileCollection
         assert implementationClasspath.files.count { it.name.startsWith('minecraft-codev-mixins-') } == 1
-        assert implementationClasspath.files.any { it.name == 'sponge-mixin-0.15.0+mixin.0.8.7.jar' }
+        assert implementationClasspath.files.any { it.name == 'sponge-mixin-0.17.5+mixin.0.8.7.jar' }
         println 'JOINED_IMPLEMENTATION ' + implementationClasspath.files
     }
 }

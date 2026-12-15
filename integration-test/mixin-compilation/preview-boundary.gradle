@@ -27,7 +27,8 @@ def mappings = layout.projectDirectory.file('input/mappings.tiny')
 def games = new GameShards.Split(common, client)
 def register = { String name, def configuration, def shape, def s, def e ->
     MixinPreapplicationKt.registerMixinPreview(project, name, 'data', ":$name:data", layout.buildDirectory.dir(name),
-        configuration, mod, ordinary, files(), shape, s, e, files('input/auxiliary.txt'), namespace, providers.provider { mappings })
+        configuration, providers.provider { new kotlin.Pair('fixture', 'loader') }, mod, ordinary, files(), shape, s, e,
+        files('input/auxiliary.txt'), namespace, providers.provider { mappings })
 }
 def preview = register('probe', C, games, side, enabled)
 def disabled = register('off', offC, games, providers.provider { 'CLIENT' }, off)
