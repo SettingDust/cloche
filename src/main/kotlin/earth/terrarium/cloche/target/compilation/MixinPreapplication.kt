@@ -3,6 +3,7 @@ package earth.terrarium.cloche.target.compilation
 import earth.terrarium.cloche.NO_NAME_MAPPING_ATTRIBUTE
 import earth.terrarium.cloche.REMAPPED_ATTRIBUTE
 import earth.terrarium.cloche.api.attributes.IncludeTransformationStateAttribute
+import earth.terrarium.cloche.tasks.ExtractMixinLibraries
 import net.msrandom.minecraftcodev.core.utils.lowerCamelCaseGradleName
 import net.msrandom.minecraftcodev.mixins.StripMixins
 import net.msrandom.minecraftcodev.mixins.task.Mixin
@@ -13,6 +14,8 @@ import org.gradle.api.Project
 import org.gradle.api.Task
 import org.gradle.api.artifacts.ArtifactView
 import org.gradle.api.artifacts.Configuration
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.gradle.api.artifacts.transform.InputArtifact
 import org.gradle.api.artifacts.transform.TransformAction
 import org.gradle.api.artifacts.transform.TransformOutputs
@@ -151,6 +154,7 @@ internal fun Project.registerMixinPreview(
     operationPrefix: String,
     outputDirectory: Provider<Directory>,
     configuration: NamedDomainObjectProvider<Configuration>,
+    loaderModule: Provider<Pair<String, String>>,
     modRole: Provider<out Configuration>,
     ordinaryRole: Provider<out Configuration>,
     runtimeFiles: FileCollection,
@@ -162,18 +166,42 @@ internal fun Project.registerMixinPreview(
     mappings: Provider<RegularFile>,
 ): MixinPreview {
     val operation = side.map { "$operationPrefix:$it" }
-    val externalFiles = files(getRawNonProjectArtifacts(configuration).map { it.files })
+    val raw = getRawNonProjectArtifacts(configuration)
+    val externalFiles = files(raw.map { it.files })
+    // Loader installer libraries belong to the API graph, even when they provide mods.
+    val loaderLibraries = configuration.flatMap { it.incoming.resolutionResult.rootComponent }
+        .zip(loaderModule) { root, module ->
+            root.dependencies.filterIsInstance<ResolvedDependencyResult>()
+                .filter { edge ->
+                    val id = edge.selected.id as? ModuleComponentIdentifier ?: return@filter false
+                    id.group == module.first && id.module == module.second && !edge.isConstraint
+                }.flatMap { it.selected.getDependenciesForVariant(it.resolvedVariant) }
+                .filterIsInstance<ResolvedDependencyResult>()
+                .filterNot { it.isConstraint }
+                .mapTo(hashSetOf()) { it.selected.id }
+        }
+    val loaderFiles = raw.flatMap { it.artifacts.resolvedArtifacts }.zip(loaderLibraries) { artifacts, libraries ->
+        artifacts.filter { it.id.componentIdentifier in libraries }.mapTo(hashSetOf()) { it.file }
+    }
     val explicitMods = getRawRoleFiles(configuration, modRole)
     val ordinary = getRawRoleFiles(configuration, ordinaryRole)
     val sources =
         files(
-            externalFiles.elements.map { inputs ->
+            externalFiles.elements.zip(loaderFiles) { inputs, supplied ->
                 inputs.filter { input ->
                     val file = input.asFile
-                    file !in ordinary && (file in explicitMods || isMod(file.toPath()))
+                    (file !in ordinary || file in supplied) && (file in explicitMods || isMod(file.toPath()))
                 }
             },
         ).builtBy(externalFiles, explicitMods, ordinary)
+
+    // Joined Forge inputs keep JarJar entries. Split Fabric inputs have already been stripped.
+    val nestedLibraries = if (awGames is GameShards.Joined) {
+        tasks.register<ExtractMixinLibraries>(lowerCamelCaseGradleName("extract", targetName, compilationName, "mixinLibraries")) {
+            mods.from(sources)
+            destination.set(outputDirectory.map { it.dir("mixin-libraries") })
+        }
+    } else null
 
     val tasks =
         mapPreviewGames(awGames) { part, targetFile ->
@@ -188,6 +216,9 @@ internal fun Project.registerMixinPreview(
                 classpath.from(side.map { gamesInCompileOrder(awGames, it) })
                 classpath.from(side.map { if (it == "CLIENT") libraries else files() })
                 classpath.from(runtimeFiles)
+                if (nestedLibraries != null) {
+                    classpath.from(nestedLibraries.flatMap { it.destination }.map { it.asFileTree.files.sorted() })
+                }
                 this.side.set(side)
                 val directory = outputDirectory.map { it.dir(part.key) }
                 outputFile.set(directory.map { it.file("preapplied.jar") })

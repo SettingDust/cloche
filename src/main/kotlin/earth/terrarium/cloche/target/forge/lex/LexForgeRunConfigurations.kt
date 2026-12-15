@@ -24,6 +24,7 @@ internal abstract class LexForgeRunConfigurations @Inject constructor(target: Fo
 
     override fun applyDefault(run: MinecraftRunConfiguration) {
         super.applyDefault(run)
+        run.beforeRun(target.generateMcpToSrg)
         run.jvmArgs("-Dcodev.naming.mappingsPath=${target.loadMappingsTask.get().output.get()}")
     }
 }

@@ -74,41 +74,21 @@ abstract class GenerateForgeModsToml : DefaultTask() {
     }
 
     private fun buildVersionRange(range: CommonMetadata.VersionRange?): String {
-        if (range == null || !range.start.isPresent && !range.end.isPresent) {
+        val start = range?.start?.orNull
+        val end = range?.end?.orNull
+        if (range == null || start == null && end == null) {
             return "[0,)"
         }
 
-        return buildString {
-            if (range.startInclusive.getOrElse(true)) {
-                append('[')
-            } else {
-                append('(')
-            }
-
-            if (range.start.isPresent) {
-                append(range.start.get())
-            }
-
-            if (range.start == range.end) {
-                require(range.startInclusive.getOrElse(true)) {
-                    "No version in the range"
-                }
-                append(']')
-                return@buildString
-            }
-
-            append(',')
-
-            if (range.end.isPresent) {
-                append(range.end.get())
-            }
-
-            if (range.endExclusive.getOrElse(true)) {
-                append(')')
-            } else {
-                append(']')
-            }
+        val startInclusive = range.startInclusive.getOrElse(true)
+        val endExclusive = range.endExclusive.getOrElse(true)
+        if (start == end && startInclusive && !endExclusive) {
+            return "[$start]"
         }
+
+        val opening = if (startInclusive) '[' else '('
+        val closing = if (endExclusive) ')' else ']'
+        return "$opening${start.orEmpty()},${end.orEmpty()}$closing"
     }
 
     private fun convertPerson(person: CommonMetadata.Person) = if (person.contact.isPresent) {

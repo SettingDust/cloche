@@ -80,7 +80,8 @@ if (scenario == 'off') target.mixinPreapplication.set(false)
 configurations.matching { it.name.endsWith('MinecraftLibraries') || it.name == 'commonMinecraftLibraries' || it.name == 'clientMinecraftLibraries' }.configureEach {
     dependencies.clear()
 }
-configurations.named('api') { dependencies.removeIf { it.group == 'net.fabricmc' && it.name == 'fabric-loader' } }
+if (scenario == 'loader') dependencies.add('implementation', 'probe:ordinaryMod:1')
+else configurations.named('api') { dependencies.removeIf { it.group == 'net.fabricmc' && it.name == 'fabric-loader' } }
 configurations.named('mappings') {
     dependencies.clear()
     dependencies.add(project.dependencies.create(project.files('input/mappings.tiny')))
@@ -138,7 +139,7 @@ tasks.withType(Mixin).configureEach {
         assert net.msrandom.minecraftcodev.mixins.StripMixins.Parameters.getMethod('getRemovalsFile').returnType == org.gradle.api.file.ConfigurableFileCollection
         println 'GETTER_DESCRIPTOR ()Lorg/gradle/api/file/ConfigurableFileCollection;'
         assert implementationClasspath.files.count { it.name.startsWith('minecraft-codev-mixins-') } == 1
-        assert implementationClasspath.files.any { it.name == 'sponge-mixin-0.15.0+mixin.0.8.7.jar' }
+        assert implementationClasspath.files.any { it.name == 'sponge-mixin-0.17.5+mixin.0.8.7.jar' }
         println 'LOCAL_SOURCE_MATCH true'
         println 'IMPLEMENTATION ' + implementationClasspath.files
         println 'SOURCES ' + mixinFiles.files

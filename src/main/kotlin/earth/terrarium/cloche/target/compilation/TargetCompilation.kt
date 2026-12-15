@@ -6,6 +6,7 @@ import earth.terrarium.cloche.api.attributes.CompilationAttributes
 import earth.terrarium.cloche.api.attributes.IncludeTransformationStateAttribute
 import earth.terrarium.cloche.api.attributes.ModDistribution
 import earth.terrarium.cloche.api.target.ClocheTarget
+import earth.terrarium.cloche.api.target.ForgeLikeTarget
 import earth.terrarium.cloche.api.target.NeoforgeTarget
 import earth.terrarium.cloche.cloche
 import earth.terrarium.cloche.target.MinecraftTargetInternal
@@ -493,6 +494,8 @@ internal abstract class TargetCompilation<T : MinecraftTargetInternal>
                     "${project.path}:${target.name}:$name",
                     outputDirectory,
                     compileConfiguration,
+                    (target as? ForgeLikeTarget)?.let { it.group.zip(it.artifact, ::Pair) }
+                        ?: project.provider { "net.fabricmc" to "fabric-loader" },
                     project.provider {
                         project.configurations.getByName(
                             resolvableModConfigurationName(sourceSet.compileClasspathConfigurationName),

@@ -155,7 +155,7 @@ if (!missing) {
                 def annotations = cfg(c.sourceSet.compileOnlyConfigurationName).allDependencies.collect { "${it.group}:${it.name}:${it.version}".toString() }
                 assert annotations.containsAll(['net.msrandom:java-expect-actual-annotations:1.0.0', 'net.msrandom:class-extension-annotations:1.0.0'])
                 def processors = cfg(c.sourceSet.annotationProcessorConfigurationName).allDependencies.collect { "${it.group}:${it.name}:${it.version}".toString() }
-                assert processors.containsAll(['net.msrandom:java-expect-actual-processor:1.0.9', 'net.msrandom:java-class-extensions-processor:1.0.1'])
+                assert processors.containsAll(['net.msrandom:java-expect-actual-processor:0.1.1+terrarium.1.0.9', 'net.msrandom:java-class-extensions-processor:0.1.1+terrarium.1.0.1'])
                 ['api', 'compileOnlyApi', 'implementation', 'compileOnly'].each { role ->
                     def name = c.sourceSet.name + role.capitalize()
                     def parent = (d.sourceSet.name == 'main' ? '' : d.sourceSet.name) + (d.sourceSet.name == 'main' ? 'common' : 'Common') + role.capitalize()
