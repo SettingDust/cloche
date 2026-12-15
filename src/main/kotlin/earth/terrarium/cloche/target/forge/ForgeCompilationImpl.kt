@@ -1,5 +1,6 @@
 package earth.terrarium.cloche.target.forge
 
+import earth.terrarium.cloche.NO_NAME_MAPPING_ATTRIBUTE
 import earth.terrarium.cloche.api.attributes.IncludeTransformationStateAttribute
 import earth.terrarium.cloche.api.attributes.ModDistribution
 import earth.terrarium.cloche.api.target.compilation.ForgeCompilation
@@ -69,6 +70,11 @@ internal abstract class ForgeCompilationImpl @Inject constructor(info: ForgeComp
 
         this@ForgeCompilationImpl.resolvableAttributes(attributes)
 
+        if (target is ForgeTargetImpl) {
+            // Bootstrap and legacy classpaths must resolve the same fmlloader artifact.
+            attributes.attribute(NO_NAME_MAPPING_ATTRIBUTE, true)
+        }
+
         isCanBeConsumed = false
 
         shouldResolveConsistentlyWith(project.configurations.getByName(sourceSet.runtimeClasspathConfigurationName))
@@ -79,12 +85,13 @@ internal abstract class ForgeCompilationImpl @Inject constructor(info: ForgeComp
     internal val writeLegacyClasspath = project.tasks.register<WriteClasspathFile>(
         lowerCamelCaseGradleName("write", target.featureName, featureName, "legacyClasspath"),
     ) {
-        classpath.from(target.generateClientExtra.flatMap(GenerateForgeClientExtra::outputFile))
-        classpath.from(legacyClasspathConfiguration)
-
         if (target is ForgeTargetImpl) {
+            // Userdev takes the first forge-<version> match and then adds client-extra separately.
             classpath.from(finalMinecraftFile)
         }
+
+        classpath.from(target.generateClientExtra.flatMap(GenerateForgeClientExtra::outputFile))
+        classpath.from(legacyClasspathConfiguration)
     }
 
     override val generateMetadataTask = project.tasks.register<GenerateForgeModsToml>(

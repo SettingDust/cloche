@@ -1,4 +1,5 @@
 import earth.terrarium.cloche.ClochePlugin
+import earth.terrarium.cloche.AttributesKt
 import earth.terrarium.cloche.target.compilation.CompilationInternalKt
 import earth.terrarium.cloche.target.compilation.GamePart
 import earth.terrarium.cloche.target.compilation.GameShards
@@ -71,8 +72,15 @@ for (loader in ['forge', 'neoforge']) {
             assert c.info.side.get().name() == 'client'
             assert local(c).extendsFrom.contains(libraries)
             def legacy = member(c, 'getWriteLegacyClasspath').get()
-            assert legacy.classpath.from.size() == (loader == 'forge' ? 3 : 2)
-            assert project.files(legacy.classpath.from.first()).buildDependencies.getDependencies(null).contains(extra.get())
+            def inputs = legacy.classpath.from.toList()
+            assert inputs.size() == (loader == 'forge' ? 3 : 2)
+            if (loader == 'forge') {
+                assert project.files(inputs.first()).buildDependencies.getDependencies(null) ==
+                    project.files(c.finalMinecraftFile).buildDependencies.getDependencies(null)
+            }
+            assert project.files(inputs[-2]).buildDependencies.getDependencies(null).contains(extra.get())
+            def stripped = inputs.last().get().attributes.getAttribute(AttributesKt.NO_NAME_MAPPING_ATTRIBUTE)
+            assert stripped == (loader == 'forge' ? true : null)
             assert !legacy.classpath.from.contains(c.compileMinecraftFiles)
             def implementation = c.dependencyHandler.implementation.dependencies.get().findAll { it instanceof FileCollectionDependency }
             assert implementation.collectMany { it.files.files }.contains(extra.get().outputFile.get().asFile)
@@ -116,7 +124,8 @@ for (loader in ['forge', 'neoforge']) {
         [t.main, t.data.value.get(), t.getTest().value.get()].each { c ->
             def files = c.dependencyHandler.implementation.dependencies.get().findAll { it instanceof FileCollectionDependency }.collectMany { it.files.files }
             assert !files.contains(extra.get().outputFile.get().asFile)
-            assert project.files(member(c, 'getWriteLegacyClasspath').get().classpath.from.first()).buildDependencies.getDependencies(null).contains(extra.get())
+            def inputs = member(c, 'getWriteLegacyClasspath').get().classpath.from.toList()
+            assert project.files(inputs[-2]).buildDependencies.getDependencies(null).contains(extra.get())
         }
         assert patched.get().output.get().asFile.name.contains('-26.1-second-')
         assert extra.get().outputFile.get().asFile.name.contains('-26.1-second-')
