@@ -86,6 +86,23 @@ singleTarget {
 }
 ```
 
+### NeoForge mod list images
+
+Cloche writes the common `metadata.icon` to both `iconFile` and `logoFile` on NeoForge.
+Forge keeps `logoFile` only. To use a separate square icon and a wide banner, configure the NeoForge target:
+
+```kt
+neoforge {
+    metadata {
+        iconFile.set("assets/example/icon.png")
+        bannerFile.set("banner.png")
+        iconBlur.set(false)
+    }
+}
+```
+
+The image fields accept a JAR path, a pack reference (`mod/example#icon.png`), or a namespaced asset (`example:textures/icon.png`). Include the referenced images in your resources. Older NeoForge versions use the common icon as their logo.
+
 ### Source sets and run configurations
 Within a target, you can configure data, tests and client source sets and runs(everything below is optional)
 ```kt

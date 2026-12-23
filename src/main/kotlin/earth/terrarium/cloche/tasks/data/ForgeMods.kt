@@ -60,7 +60,10 @@ data class ForgeMod(
     val logoFile: String? = null,
     val displayURL: String? = null,
     val credits: String? = null,
-    val authors: String? = null
+    val authors: String? = null,
+    val iconFile: String? = null,
+    val bannerFile: String? = null,
+    val iconBlur: Boolean? = null,
 )
 
 inline fun <reified T> Toml.decodeFromStream(stream: InputStream) =
