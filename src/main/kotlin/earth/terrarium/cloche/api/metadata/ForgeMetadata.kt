@@ -51,6 +51,21 @@ abstract class ForgeMetadata @Inject internal constructor(
         @Input
         get
 
+    /** NeoForge mod list icon. Defaults to [icon] and accepts root, pack#path or namespace:path references. */
+    @get:Optional
+    @get:Input
+    abstract val iconFile: Property<String>
+
+    /** NeoForge details banner. If absent, NeoForge falls back to the legacy logo. */
+    @get:Optional
+    @get:Input
+    abstract val bannerFile: Property<String>
+
+    /** Smooth the NeoForge mod list icon independently of the legacy logo. */
+    @get:Optional
+    @get:Input
+    abstract val iconBlur: Property<Boolean>
+
     abstract val modProperties: MapProperty<String, JsonSerializable>
         @Nested
         get

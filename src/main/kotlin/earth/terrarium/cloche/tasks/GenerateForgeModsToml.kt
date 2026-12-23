@@ -172,7 +172,12 @@ abstract class GenerateForgeModsToml : DefaultTask() {
                 mixins = mixinConfigs.map {
                     NeoForgeMods.Mixin(it.name)
                 },
-                mods = listOf(mod),
+                // Keep logoFile for older NeoForge releases consuming the same JAR.
+                mods = listOf(mod.copy(
+                    iconFile = metadata.iconFile.orElse(metadata.icon).orNull,
+                    bannerFile = metadata.bannerFile.orNull,
+                    iconBlur = metadata.iconBlur.orNull,
+                )),
                 dependencies = mapOf(modId to dependencies),
                 logoBlur = metadata.blurLogo.orNull,
                 modproperties = mapOf(modId to modProperties)
