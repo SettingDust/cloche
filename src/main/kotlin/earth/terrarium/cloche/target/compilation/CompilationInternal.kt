@@ -96,6 +96,7 @@ internal abstract class CompilationInternal : Compilation, Dependencies {
     val dependencyHandler: ClocheDependencyHandler by lazy(LazyThreadSafetyMode.NONE) {
         project.objects.newInstance<ScopedDependencyHandler>(target.minecraftVersion).also { handler ->
             var requests = 0
+            handler.registerRemapNamespace = { project.cloche.remapNamespaces.add(it) }
             handler.addRemapClasspath = { files ->
                 val owner = target as? MinecraftTargetInternal
                 require(owner != null && this === owner.main) {

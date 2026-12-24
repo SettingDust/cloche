@@ -2,9 +2,11 @@ package earth.terrarium.cloche.target.compilation
 
 import earth.terrarium.cloche.MOD_CLASSPATH_PREFERABLE_ATTRIBUTE
 import earth.terrarium.cloche.REMAPPED_ATTRIBUTE
+import earth.terrarium.cloche.REMAP_SOURCE_NAMESPACE_ATTRIBUTE
 import earth.terrarium.cloche.api.attributes.CompilationAttributes
 import earth.terrarium.cloche.api.attributes.IncludeTransformationStateAttribute
 import earth.terrarium.cloche.api.attributes.ModDistribution
+import earth.terrarium.cloche.api.attributes.MappingNamespaces
 import earth.terrarium.cloche.api.target.ClocheTarget
 import earth.terrarium.cloche.api.target.ForgeLikeTarget
 import earth.terrarium.cloche.api.target.NeoforgeTarget
@@ -26,12 +28,18 @@ import net.msrandom.minecraftcodev.remapper.MinecraftCodevRemapperPlugin
 import net.msrandom.minecraftcodev.remapper.RemapAction
 import net.msrandom.minecraftcodev.remapper.task.LoadMappings
 import net.msrandom.minecraftcodev.remapper.task.RemapJar
+import net.fabricmc.mappingio.format.tiny.Tiny2FileReader
+import net.fabricmc.mappingio.tree.MappingTreeView
+import net.fabricmc.mappingio.tree.MemoryMappingTree
 import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.Project
 import org.gradle.api.Task
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.artifacts.DependencyScopeConfiguration
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedComponentResult
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 import org.gradle.api.attributes.*
 import org.gradle.api.file.ConfigurableFileCollection
@@ -49,6 +57,7 @@ import org.gradle.kotlin.dsl.named
 import org.gradle.kotlin.dsl.register
 import org.gradle.kotlin.dsl.registerTransform
 import javax.inject.Inject
+import kotlin.io.path.reader
 
 internal val REMAP_SCOPE = Attribute.of("earth.terrarium.cloche.remap-scope", String::class.java)
 internal const val RAW_REMAP_SCOPE = "raw"
@@ -123,6 +132,77 @@ internal fun Project.getUnmappedClasspath(classpath: Provider<out Configuration>
                 }.artifacts.artifactFiles
         },
     )
+
+private fun collectSelectedRemapRequests(
+    configuration: Configuration,
+    defaultNamespace: Provider<String>,
+    selectedNamespaces: MutableMap<String, MutableSet<String>>,
+) {
+    configuration.incoming.afterResolve {
+        configuration.incoming.resolutionResult.allDependencies
+            .asSequence()
+            .filterIsInstance<ResolvedDependencyResult>()
+            .mapNotNull { dependency ->
+                val sourceNamespace = dependency.requested.attributes
+                    .getAttribute(REMAP_SOURCE_NAMESPACE_ATTRIBUTE)
+                    ?: return@mapNotNull null
+                val selected = dependency.selected
+                check(defaultNamespace.get().isNotEmpty()) {
+                    "Cannot remapFrom($sourceNamespace) for ${selected.id} on ${configuration.name}: dependency remapping is disabled"
+                }
+                if (selected.id is ModuleComponentIdentifier) {
+                    selected.id.displayName to sourceNamespace
+                } else {
+                    null
+                }
+            }
+            .forEach { (component, sourceNamespace) ->
+                val namespaces = selectedNamespaces.getOrPut(component) { sortedSetOf() }
+                namespaces.add(sourceNamespace)
+                check(namespaces.size == 1) {
+                    "Conflicting remapFrom namespaces for selected external component $component: " +
+                        namespaces.joinToString(", ")
+                }
+            }
+    }
+}
+
+private fun validateMappings(
+    mappingsFile: Provider<RegularFile>,
+    selectedNamespaces: Map<String, Set<String>>,
+): Provider<RegularFile> = mappingsFile.map { mappings ->
+    if (selectedNamespaces.isEmpty()) {
+        return@map mappings
+    }
+
+    val mappingPath = mappings.asFile.toPath()
+    val tree = MemoryMappingTree()
+    try {
+        mappingPath.reader().use { Tiny2FileReader.read(it, tree) }
+    } catch (cause: Throwable) {
+        throw IllegalStateException(
+            "Unable to validate remap mappings: mapping artifact $mappingPath; cause: ${cause.message}",
+            cause,
+        )
+    }
+
+    val view: MappingTreeView = tree
+    val targetNamespace = MappingNamespaces.NAMED
+    selectedNamespaces.forEach { (component, namespaces) ->
+        namespaces.forEach { sourceNamespace ->
+            check(
+                view.getNamespaceId(sourceNamespace) != MappingTreeView.NULL_NAMESPACE_ID &&
+                    view.getNamespaceId(targetNamespace) != MappingTreeView.NULL_NAMESPACE_ID,
+            ) {
+                "Missing remap mapping path for selected dependency/artifact $component: " +
+                    "$sourceNamespace -> $targetNamespace; mapping artifact $mappingPath; " +
+                    "cause: mapping does not declare both namespaces"
+            }
+        }
+    }
+
+    mappings
+}
 
 data class FinalJarTasks(
     val accessWidenTask: TaskProvider<AccessWiden>,
@@ -307,13 +387,21 @@ private fun setupModTransformationPipeline(
     target: MinecraftTargetInternal,
     compilation: TargetCompilation<*>,
 ) {
-    // afterEvaluate needed as the registration of a transform is dependent on a lazy provider
-    //  this can potentially be changed to a no-op transform, but that's far slower
-    project.afterEvaluate {
-        if (target.modRemapNamespace.get().isEmpty()) {
-            return@afterEvaluate
-        }
+    val selectedNamespaces = linkedMapOf<String, MutableSet<String>>()
+    val mappingOutput = target.loadMappingsTask.flatMap(LoadMappings::output)
+    collectSelectedRemapRequests(
+        project.configurations.getByName(compilation.sourceSet.compileClasspathConfigurationName),
+        target.modRemapNamespace,
+        selectedNamespaces,
+    )
+    collectSelectedRemapRequests(
+        project.configurations.getByName(compilation.sourceSet.runtimeClasspathConfigurationName),
+        target.modRemapNamespace,
+        selectedNamespaces,
+    )
+    val validatedMappingOutput = validateMappings(mappingOutput, selectedNamespaces)
 
+    fun registerNamespace(sourceNamespace: String) {
         project.dependencies.registerTransform(RemapAction::class) {
             val extra = target.additionalRemapClasspath
             // Supplemental files belong to the target; ordinary lookup files belong to the compilation.
@@ -331,11 +419,15 @@ private fun setupModTransformationPipeline(
                 .attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE)
                 .attribute(REMAPPED_ATTRIBUTE, true)
 
+            from.attribute(REMAP_SOURCE_NAMESPACE_ATTRIBUTE, sourceNamespace)
+            to.attribute(REMAP_SOURCE_NAMESPACE_ATTRIBUTE, sourceNamespace)
+
             // TODO Is the usage of the base attributes correct here?
             compilation.baseAttributes(from)
             compilation.baseAttributes(to)
 
             parameters {
+                // One transform output is shared, so ordinary analysis context is the compile/runtime union.
                 val compileClasspath =
                     project.getUnmappedClasspath(compilation.compileConfiguration)
 
@@ -354,22 +446,35 @@ private fun setupModTransformationPipeline(
                 val modRuntimeClasspath =
                     project.getUnmappedModFiles(compilation.sourceSet.runtimeClasspathConfigurationName)
 
-                mappings.set(target.loadMappingsTask.flatMap(LoadMappings::output))
+                mappings.set(validatedMappingOutput)
+                cacheDirectory.set(getGlobalCacheDirectory(project))
 
-                sourceNamespace.set(target.modRemapNamespace.get())
+                this.sourceNamespace.set(sourceNamespace)
+                targetNamespace.set(MappingNamespaces.NAMED)
 
                 extraClasspath.from(compilation.info.intermediaryMinecraftClasspath)
                 extraClasspath.from(compileClasspath)
                 extraClasspath.from(runtimeClasspath)
                 extraClasspath.from(extra)
-
-                cacheDirectory.set(getGlobalCacheDirectory(project))
+                extraClasspath.from(compilation.remapClasspathConfiguration)
 
                 nonModFiles.from(nonModCompileClasspath)
                 nonModFiles.from(nonModRuntimeClasspath)
 
                 modFiles.from(modCompileClasspath)
                 modFiles.from(modRuntimeClasspath)
+            }
+        }
+    }
+
+    // afterEvaluate needed as the registration of a transform is dependent on a lazy provider
+    //  this can potentially be changed to a no-op transform, but that's far slower
+    project.afterEvaluate {
+        val defaultNamespace = target.modRemapNamespace.get()
+        if (defaultNamespace.isNotEmpty()) {
+            registerNamespace(defaultNamespace)
+            project.cloche.remapNamespaces.all {
+                if (this != defaultNamespace) registerNamespace(this)
             }
         }
     }
@@ -643,6 +748,28 @@ internal abstract class TargetCompilation<T : MinecraftTargetInternal>
             }
         }
 
+        val remapClasspathConfiguration: Configuration =
+            project.configurations.create(lowerCamelCaseGradleName(_info.target.featureName, featureName, "remapClasspath")) {
+                isCanBeConsumed = false
+                isCanBeResolved = true
+
+                shouldResolveConsistentlyWith(project.configurations.getByName(sourceSet.compileClasspathConfigurationName))
+
+                this@TargetCompilation.attributes(attributes)
+
+                attributes
+                    .attribute(Category.CATEGORY_ATTRIBUTE, objectFactory.named(Category.LIBRARY))
+                    .attribute(Usage.USAGE_ATTRIBUTE, objectFactory.named(Usage.JAVA_API))
+                    .attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objectFactory.named(LibraryElements.JAR))
+            }
+
+        private fun Configuration.lockRemapSourceNamespaceDeclarationsBeforeResolve() {
+            val configurationName = name
+            incoming.beforeResolve {
+                dependencyHandler.lockRemapSourceNamespaceDeclarations(this@TargetCompilation.toString(), configurationName)
+            }
+        }
+
         val remapJarTask: TaskProvider<RemapJar>? =
             if (!_info.test) {
                 project.tasks.register<RemapJar>(
@@ -709,6 +836,7 @@ internal abstract class TargetCompilation<T : MinecraftTargetInternal>
             setupModTransformationPipeline(project, _info.target, this)
 
             val remapped = _info.target.modRemapNamespace.map(String::isNotEmpty)
+            remapClasspathConfiguration.lockRemapSourceNamespaceDeclarationsBeforeResolve()
             val scope = project.provider {
                 if (remapped.get()) "compilation:${sourceSet.name}" else RAW_REMAP_SCOPE
             }
@@ -726,6 +854,8 @@ internal abstract class TargetCompilation<T : MinecraftTargetInternal>
                 )
 
             project.configurations.named(sourceSet.compileClasspathConfigurationName) {
+                lockRemapSourceNamespaceDeclarationsBeforeResolve()
+                attributes.attributeProvider(REMAP_SOURCE_NAMESPACE_ATTRIBUTE, _info.target.modRemapNamespace)
                 attributes.attribute(MOD_CLASSPATH_PREFERABLE_ATTRIBUTE, true)
                 attributes.attributeProvider(REMAPPED_ATTRIBUTE, remapped)
                 attributes.attributeProvider(REMAP_SCOPE, scope)
@@ -735,6 +865,8 @@ internal abstract class TargetCompilation<T : MinecraftTargetInternal>
             }
 
             project.configurations.named(sourceSet.runtimeClasspathConfigurationName) {
+                lockRemapSourceNamespaceDeclarationsBeforeResolve()
+                attributes.attributeProvider(REMAP_SOURCE_NAMESPACE_ATTRIBUTE, _info.target.modRemapNamespace)
                 attributes.attribute(MOD_CLASSPATH_PREFERABLE_ATTRIBUTE, true)
                 attributes.attributeProvider(REMAPPED_ATTRIBUTE, remapped)
                 attributes.attributeProvider(REMAP_SCOPE, scope)
