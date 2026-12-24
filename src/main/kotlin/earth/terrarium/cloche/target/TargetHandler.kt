@@ -293,6 +293,7 @@ internal fun handleTarget(target: MinecraftTargetInternal) {
         projectContext.configureSourceSet(sourceSet, target, compilation)
 
         addDependencies(projectContext, sourceSet, compilation.dependencyHandler, compilation.isTest)
+        compilation.remapClasspathConfiguration.addCollectedDependencies(compilation.dependencyHandler.remapInputs)
 
         sourceSet.output.dir(mapOf("builtBy" to compilation.generateMetadataTask), compilation.metadataDirectory)
 

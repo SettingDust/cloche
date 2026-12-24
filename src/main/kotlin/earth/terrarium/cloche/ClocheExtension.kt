@@ -131,6 +131,8 @@ open class ClocheExtension @Inject constructor(private val project: Project, obj
     val finalOutputsDirectory: DirectoryProperty = objects.directoryProperty()
 
     internal val singleTargetConfigurator = SingleTargetConfigurator(project, this)
+    // A dependency declared on a shared source set can reach several target compilations.
+    internal val remapNamespaces = objects.domainObjectSet(String::class.java)
 
     @Suppress("UNCHECKED_CAST")
     internal val mappingActions = project.objects.domainObjectSet(Action::class) as DomainObjectCollection<Action<MappingsBuilder>>

@@ -2,6 +2,7 @@ package earth.terrarium.cloche.api.target.compilation
 
 import earth.terrarium.cloche.api.target.MinecraftTarget
 import org.gradle.api.artifacts.dsl.DependencyCollector
+import org.gradle.api.artifacts.dsl.DependencyModifier
 import org.gradle.api.file.FileCollection
 import org.gradle.api.plugins.jvm.JvmComponentDependencies
 import org.gradle.api.provider.Provider
@@ -20,6 +21,8 @@ interface CompilationDependencies : JvmComponentDependencies {
     val externalRuntime: DependencyCollector
     val externalCompile: DependencyCollector
     val externalApi: DependencyCollector
+    fun remapFrom(sourceNamespace: String): DependencyModifier
+
     val modApi: DependencyCollector
     val modCompileOnlyApi: DependencyCollector
     val modImplementation: DependencyCollector
@@ -39,6 +42,7 @@ interface CompilationDependencies : JvmComponentDependencies {
 }
 
 interface MainCompilationDependencies : CompilationDependencies {
+    val remapClasspath: DependencyCollector
     fun forgeMinecraft(minecraftVersion: String, loaderVersion: String): FileCollection
     fun neoforgeMinecraft(minecraftVersion: String, loaderVersion: String): FileCollection
     fun remapClasspath(files: FileCollection)

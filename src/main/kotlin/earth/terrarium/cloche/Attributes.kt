@@ -15,6 +15,14 @@ internal val REMAPPED_ATTRIBUTE: Attribute<Boolean> =
     Attribute.of("earth.terrarium.cloche.remapped", Boolean::class.javaObjectType)
 
 /**
+ * The exact source namespace a dependency is explicitly requested to be remapped from
+ */
+@JvmField
+internal val REMAP_SOURCE_NAMESPACE_ATTRIBUTE: Attribute<String> =
+    Attribute.of("earth.terrarium.cloche.remapSourceNamespace", String::class.java)
+
+
+/**
  * Indicates that the forge mapping service has been stripped
  */
 @JvmField
