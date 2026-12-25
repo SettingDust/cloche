@@ -120,11 +120,10 @@ def generateForgePatchedFixtureSource = tasks.register('generateForgePatchedFixt
         sourceFile.parentFile.mkdirs()
         sourceFile.text = """package fixture.srg;
 
-public final class ForgePatchedMinecraftSrg {
-    private ${forgePatchedTypeName} forgeOnly;
-
-    public String forgePatchedReferenceSrg() {
-        return forgeOnly == null ? "snr-t022-forge-patched-reference" : forgeOnly.toString();
+public abstract class ForgePatchedMinecraftSrg implements ${forgePatchedTypeName} {
+    @Override
+    public boolean supportsExternalFaceHiding(net.minecraft.world.level.block.state.BlockState state) {
+        return true;
     }
 }
 """
@@ -259,9 +258,7 @@ cloche {
             if (missingSource != 'ordinary-runtime') {
                 runtimeOnly("earth.terrarium.cloche.snr.t014:fixture-ordinary-runtime:${fixtureVersion}")
             }
-            if (missingSource != 'remap-classpath') {
-                remapClasspath("earth.terrarium.cloche.snr.t014:fixture-remap-root:${fixtureVersion}")
-            }
+            // Only target-a supplies the remap helper. The same fixture must resolve differently here.
         }
     }
 }
@@ -275,23 +272,51 @@ configurations.configureEach {
 
 def mappingTasks = ['loadTargetAMappings', 'loadTargetBMappings'].collect { tasks.named(it) }
 def fixturePublicationTasks = subprojects.collect { it.tasks.named('publishFixturePublicationToMavenRepository') } + project(':fixture-srg').tasks.named('publishForgePatchedPublicationToMavenRepository')
+// Minecraft resolution can cache a missing fixture before the verification actions run.
+tasks.matching { it.name.startsWith('resolveTarget') }.configureEach {
+    mustRunAfter fixturePublicationTasks
+}
 def environmentTasks = tasks.matching { task ->
     def name = task.name.toLowerCase()
     name.contains('mappings') || (name.contains('remap') && name.contains('minecraft') && name.contains('intermediary'))
 }
-def verificationGradle = rootDir.parentFile.parentFile.toPath().resolve(System.getProperty('os.name').toLowerCase().contains('windows') ? 'gradlew.bat' : 'gradlew').toFile()
-def standaloneProjectDir = layout.projectDirectory.asFile
+class NestedGradleBuild implements Serializable {
+    private static final long serialVersionUID = 1L
+    private final File projectDir
+    private final List<String> command
+    final boolean offline
+
+    NestedGradleBuild(File projectDir, boolean offline, ProviderFactory providers) {
+        this.projectDir = projectDir
+        this.offline = offline
+        def windows = File.separator == '\\'
+        def wrapper = new File(projectDir.parentFile.parentFile, windows ? 'gradlew.bat' : 'gradlew')
+        command = windows ? ['cmd', '/c'] : []
+        command.addAll([wrapper.absolutePath, '-p', projectDir.absolutePath, '--no-configuration-cache', '--console=plain'])
+        if (offline) command.add('--offline')
+        ['paths', 'auto-detect', 'auto-download'].each { option ->
+            String key = "org.gradle.java.installations.${option}"
+            def value = providers.gradleProperty(key).orNull
+            if (value != null) command.add("-P${key}=${value}".toString())
+        }
+    }
+
+    Process start(String taskName, Map properties) {
+        def arguments = command + [taskName]
+        properties.each { key, value -> arguments.add("-P${key}=${value}".toString()) }
+        return new ProcessBuilder(arguments).directory(projectDir).redirectErrorStream(true).start()
+    }
+}
+
+def nestedBuild = new NestedGradleBuild(rootDir, gradle.startParameter.offline, providers)
 def targetConfiguration = { String targetName, String suffix ->
     def prefix = targetName.split('-').collect { it.capitalize() }.join('')
     configurations.getByName("${prefix.uncapitalize()}${suffix.capitalize()}")
 }
 def targetACompileClasspath = targetConfiguration('target-a', 'compileClasspath')
 def rawFixtureSrgJar = project(':fixture-srg').tasks.named('jar').flatMap { it.archiveFile }
-def runNested = { String taskName, Map properties, boolean expectFailure, List<String> required ->
-    def arguments = [verificationGradle.absolutePath, '-p', rootDir.absolutePath, taskName, '--no-configuration-cache', '--offline']
-    properties.each { key, value -> arguments << "-P${key}=${value}".toString() }
-    def command = (System.getProperty('os.name').toLowerCase().contains('windows') ? ['cmd', '/c'] + arguments : arguments)*.toString()
-    def process = new ProcessBuilder(command).directory(rootDir).redirectErrorStream(true).start()
+def runNested = { String taskName, Map properties, boolean expectFailure, List<String> required = [] ->
+    def process = nestedBuild.start(taskName, properties)
     def text = process.inputStream.getText('UTF-8')
     def exitValue = process.waitFor()
     assert (exitValue != 0) == expectFailure: "Unexpected isolated exit ${exitValue} for ${taskName}:\n${text}"
@@ -493,7 +518,7 @@ tasks.register('verifyMissingAnalysisInputArtifact') {
     tasks.register(taskName) {
         group = 'verification'
         doLast {
-            runNested('verifyMissingAnalysisInputArtifact', [snrMissingSource: source], false, ['BUILD SUCCESSFUL'])
+            runNested('verifyMissingAnalysisInputArtifact', [snrMissingSource: source], false)
         }
     }
 }
@@ -565,7 +590,6 @@ def targetFixtureArtifacts = { String targetName ->
     targetResolvableConfigurations(targetName).collectMany { configuration -> configuration.resolvedConfiguration.resolvedArtifacts.findAll { it.moduleVersion.id.group == 'earth.terrarium.cloche.snr.t014' } }.unique { it.file.canonicalPath }
 }
 def sha256 = { File file -> java.security.MessageDigest.getInstance('SHA-256').digest(file.bytes).encodeHex().toString() }
-def targetNamedOutputs = { String targetName -> targetFixtureArtifacts(targetName).findAll { artifact -> new JarFile(artifact.file).withCloseable { jar -> jar.getEntry('fixture/named/DirectNamed.class') != null } } }
 def targetAPackageTasks = ['targetAJar', 'targetAIncludeJar'].collect { tasks.named(it) }
 def forgePatchedPomFile = layout.buildDirectory.file("fixture-repository/earth/terrarium/cloche/snr/t014/fixture-srg/${forgePatchedFixtureVersion}/fixture-srg-${forgePatchedFixtureVersion}.pom")
 ['accessWidenTargetACommonMinecraft', 'accessWidenTargetAMinecraft', 'compileTargetAJava', 'targetAJar', 'targetARemapJar', 'targetAIncludeJar'].each { taskName ->
@@ -605,54 +629,42 @@ def ordinaryEnvironmentArtifactFiles = {
 }
 class ForgeScenarioOrchestrator implements org.gradle.api.Action<org.gradle.api.Task>, Serializable {
     private static final long serialVersionUID = 1L
-    private final String gradlePath
-    private final String projectDirPath
-    private final boolean windows
-    private final String forgeTypeEntry
-    private final String forgeTypeName
-    private final String forgeFixtureDependency
+    private final NestedGradleBuild nestedBuild
 
-    ForgeScenarioOrchestrator(String gradlePath, String projectDirPath, boolean windows,
-                               String forgeTypeEntry, String forgeTypeName, String forgeFixtureDependency) {
-        this.gradlePath = gradlePath
-        this.projectDirPath = projectDirPath
-        this.windows = windows
-        this.forgeTypeEntry = forgeTypeEntry
-        this.forgeTypeName = forgeTypeName
-        this.forgeFixtureDependency = forgeFixtureDependency
+    ForgeScenarioOrchestrator(NestedGradleBuild nestedBuild) {
+        this.nestedBuild = nestedBuild
     }
 
     @Override
     void execute(org.gradle.api.Task ignored) {
         System.out.println 'SNR-T022 Groovy callable: DependencyHandlerExtensionsKt.forgeMinecraft(project, ...) exercises the public Project helper API.'
-        System.out.println 'SNR-T022 nested Forge helper runs intentionally omit --offline because Forge userdev/helper artifacts may be uncached.'
+        System.out.println "SNR-T022 nested Forge helper runs: offline=${nestedBuild.offline}"
         run('without-helper')
         run('with-helper')
     }
 
     private void run(String variant) {
-        def arguments = [gradlePath, '-p', projectDirPath, 'verifyForgePatchedMinecraftOutput', '--no-configuration-cache', '--refresh-dependencies', '--console=plain', "-PsnrForgePatchedVariant=${variant}".toString()]
-        def command = (windows ? ['cmd', '/c'] + arguments : arguments)*.toString()
-        def process = new ProcessBuilder(command).directory(new File(projectDirPath)).redirectErrorStream(true).start()
+        def process = nestedBuild.start('verifyForgePatchedMinecraftOutput', [snrForgePatchedVariant: variant])
         def text = process.inputStream.getText('UTF-8')
         def exitValue = process.waitFor()
-        if (variant == 'without-helper') {
-            assert exitValue != 0: "Expected isolated Forge helper failure for ${variant}:\n${text}"
-            def hasForgeType = text.contains(forgeTypeEntry) || text.contains(forgeTypeName)
-            def hasForgeContext = text.contains(forgeFixtureDependency)
-            def invalidOutputRejected = text.contains('SNR-T022 without-helper invalid output rejected:') && hasForgeType && hasForgeContext
-            def remapFailureDiagnosed = hasForgeType && hasForgeContext && !text.contains('SNR-T022 without-helper invalid output rejected:')
-            assert invalidOutputRejected || remapFailureDiagnosed:
-                    "Missing validated ${forgeTypeName} remap failure or invalid-output rejection for ${variant}:\n${text}"
-            System.out.println "SNR-T022 without-helper expected negative: ${invalidOutputRejected ? 'invalid-output-rejection' : 'remap-failure'}; fixture=${forgeFixtureDependency}"
-        } else {
-            assert exitValue == 0: "Unexpected isolated Forge helper exit ${exitValue} for ${variant}:\n${text}"
-            ['SNR-T022 with-helper success', 'SNR-T022 containment passed'].each { identifier ->
-                assert text.contains(identifier): "Missing Forge helper evidence '${identifier}' for ${variant}:\n${text}"
-            }
-        }
+        assert exitValue == 0: "Unexpected isolated Forge helper exit ${exitValue} for ${variant}:\n${text}"
+        assert text.contains("SNR-T022 ${variant} override="): "Missing Forge override for ${variant}:\n${text}"
         text.readLines().findAll { it.contains('SNR-T022') }.each { System.out.println it }
     }
+}
+
+def javap17 = javaToolchains.launcherFor {
+    languageVersion = JavaLanguageVersion.of(17)
+}.map { launcher ->
+    new File(launcher.metadata.installationPath.asFile, "bin/javap${System.getProperty('os.name').toLowerCase().contains('windows') ? '.exe' : ''}")
+}
+def javapOutput = { File jar, String className ->
+    def process = new ProcessBuilder(javap17.get().absolutePath, '-p', '-classpath', jar.absolutePath, className)
+            .redirectErrorStream(true)
+            .start()
+    def output = process.inputStream.getText('UTF-8')
+    assert process.waitFor() == 0: "javap failed for ${className} in ${jar}: ${output}"
+    output
 }
 
 tasks.register('verifyForgePatchedMinecraftOutput') {
@@ -709,9 +721,15 @@ tasks.register('verifyForgePatchedMinecraftOutput') {
         assert !finalFiles.contains(helperJar): "Helper JAR leaked into final Fabric classpaths: ${helperJar}"
         assertNoJarContainsEntry(finalFiles, forgePatchedTypeEntry, 'final Fabric compile/runtime classpaths')
 
-        if (forgePatchedVariant == 'without-helper') {
-            throw new GradleException("SNR-T022 without-helper invalid output rejected: type=${forgePatchedTypeEntry}; fixture=${forgePatchedFixtureSrgDependency}; unresolved reference remains in selected output")
-        }
+        // Only IForgeBlock has a mapping. The override needs the helper to inherit it.
+        def declaration = javapOutput(fixtureArtifact.file, 'fixture.srg.ForgePatchedMinecraftSrg')
+        def original = 'supportsExternalFaceHiding'
+        def named = 'supportsExternalFaceHidingNamed'
+        def expected = forgePatchedVariant == 'with-helper' ? named : original
+        def unexpected = forgePatchedVariant == 'with-helper' ? original : named
+        assert declaration.contains("public boolean ${expected}(net.minecraft.world.level.block.state.BlockState);"):
+                "${forgePatchedVariant} expected ${expected} in ${fixtureArtifact.file}:\n${declaration}"
+        assert !declaration.contains(" ${unexpected}("): "${forgePatchedVariant} retained ${unexpected}:\n${declaration}"
 
         def packageFiles = canonicalJarFiles(targetAPackageTasks.collect { it.get().archiveFile.get().asFile })
         assert !packageFiles.contains(helperJar): "Helper JAR leaked into Fabric packaging: ${helperJar}"
@@ -727,35 +745,14 @@ tasks.register('verifyForgePatchedMinecraftOutput') {
         def transformedFiles = canonicalJarFiles(targetFixtureArtifacts('target-a')*.file)
         assert !transformedFiles.contains(helperJar): "Helper JAR was selected as a transformed output"
         assertNoJarContainsEntry(transformedFiles, forgePatchedTypeEntry, 'transformed dependency outputs')
-        println "SNR-T022 with-helper success: type=${forgePatchedTypeEntry}; helper=${helperJar.name}; sha256=${sha256(helperJar)}"
-        println 'SNR-T022 containment passed: final classpaths, packaging, publication metadata, and transformed outputs exclude helper JAR'
+        println "SNR-T022 ${forgePatchedVariant} override=${expected}"
     }
 }
 
 tasks.register('verifyForgePatchedMinecraftRemap') {
     group = 'verification'
     description = 'Verifies MappingNamespaces.SRG with the Forge patched Minecraft Project helper on remapClasspath.'
-    doLast(new ForgeScenarioOrchestrator(
-            verificationGradle.absolutePath,
-            standaloneProjectDir.absolutePath,
-            System.getProperty('os.name').toLowerCase().contains('windows'),
-            forgePatchedTypeEntry,
-            forgePatchedTypeName,
-            forgePatchedFixtureSrgDependency))
-}
-
-def javap17 = javaToolchains.launcherFor {
-    languageVersion = JavaLanguageVersion.of(17)
-}.map { launcher ->
-    new File(launcher.metadata.installationPath.asFile, "bin/javap${System.getProperty('os.name').toLowerCase().contains('windows') ? '.exe' : ''}")
-}
-def javapOutput = { File jar, String className ->
-    def process = new ProcessBuilder(javap17.get().absolutePath, '-p', '-classpath', jar.absolutePath, className)
-            .redirectErrorStream(true)
-            .start()
-    def output = process.inputStream.getText('UTF-8')
-    assert process.waitFor() == 0: "javap failed for ${className} in ${jar}: ${output}"
-    output
+    doLast(new ForgeScenarioOrchestrator(nestedBuild))
 }
 
 tasks.register('verifyOverrideHierarchyRemap') {
@@ -790,7 +787,7 @@ tasks.register('verifyOverrideHierarchyRemap') {
 
 tasks.register('verifySourceNamespaceRemapT016') {
     group = 'verification'
-    description = 'Verifies independent real Fabric loader environments and cache/output identity.'
+    description = 'Verifies independent Fabric loader environments and isolated named outputs.'
     dependsOn fixturePublicationTasks, environmentTasks
     doLast {
         def loadersA = targetLoaderArtifacts('target-a')
@@ -809,7 +806,12 @@ tasks.register('verifySourceNamespaceRemapT016') {
         ['target-a', 'target-b'].each { targetName ->
             def requests = targetResolvableConfigurations(targetName).collectMany { it.incoming.resolutionResult.allDependencies }.findAll { it instanceof ResolvedDependencyResult && it.requested instanceof ModuleComponentSelector && it.requested.module == 'fixture-srg' }
             assert requests && requests.every { it.requested.attributes.getAttribute(namespaceAttribute) == 'srg' }: "${targetName} namespace request mismatch"
-            assert targetNamedOutputs(targetName): "${targetName} has no named output"
+            def (expected, unexpected) = targetName == 'target-a' ? ['remapLinkageNamed', 'remapLinkageSrg'] : ['remapLinkageSrg', 'remapLinkageNamed']
+            targetResolvableConfigurations(targetName).each { configuration ->
+                def bytes = fixtureClassBytes(configuration, 'fixture-srg', 'fixture/named/DirectNamed.class')
+                assert containsBytecodeName(bytes, expected) && !containsBytecodeName(bytes, unexpected):
+                    "${configuration.name} must contain ${expected} and exclude ${unexpected}"
+            }
         }
     }
 }
@@ -817,10 +819,6 @@ tasks.register('verifySourceNamespaceRemapT016') {
 tasks.register('verifySourceNamespaceRemapT016Cache') {
     group = 'verification'
     dependsOn tasks.named('verifySourceNamespaceRemapT016')
-    doLast {
-        def fingerprints = ['target-a', 'target-b'].collectEntries { name -> [(name): targetNamedOutputs(name).collect { "${it.file.canonicalPath}:${sha256(it.file)}" }.sort()] }
-        assert fingerprints.values().every { it } && fingerprints['target-a'] != fingerprints['target-b']: "Named output fingerprints are not distinct: ${fingerprints}"
-    }
 }
 
 tasks.register('verifySourceNamespaceRemapConfigurationCache') {
@@ -837,7 +835,7 @@ tasks.register('verifySourceNamespaceRemapConfigurationCache') {
 
 tasks.register('verifySourceNamespaceRemapT014T015T016') {
     group = 'verification'
-    dependsOn 'verifySourceNamespaceRemapT014T015', 'verifySourceNamespaceRemapT016', 'verifySourceNamespaceRemapT016Cache', 'verifyForgePatchedMinecraftRemap'
+    dependsOn 'verifySourceNamespaceRemapT014T015', 'verifySourceNamespaceRemapT016', 'verifyForgePatchedMinecraftRemap'
 }
 
 tasks.configureEach {

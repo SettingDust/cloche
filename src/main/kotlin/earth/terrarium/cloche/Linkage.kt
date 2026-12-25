@@ -119,6 +119,7 @@ private fun addProjectDependency(
 context(projectContext: Project)
 internal fun CommonCompilation.addClasspathDependency(dependency: CommonCompilation) {
     println("(classpath dependency) $this -> $dependency")
+    dependency.remapNamespaces.all(remapNamespaces::add)
 
     if (dependency.isTest) {
         sourceSet.compileClasspath += dependency.sourceSet.output
@@ -146,6 +147,7 @@ internal fun CommonCompilation.addClasspathDependency(dependency: CommonCompilat
 
 context(projectContext: Project)
 private fun TargetCompilation<*>.extendFromDependency(dependency: TargetCompilation<*>) {
+    dependency.remapNamespaces.all(remapNamespaces::add)
     if (!isTest && !dependency.isTest) {
         for (name in listOf(
             SourceSet::getApiElementsConfigurationName,
@@ -263,6 +265,7 @@ internal fun TargetCompilation<*>.addDataClasspathDependency(dependency: TargetC
 context(projectContext: Project)
 internal fun CompilationInternal.addSourceDependency(dependency: CommonCompilation) {
     println("(source dependency) $this -> $dependency")
+    dependency.remapNamespaces.all(remapNamespaces::add)
 
     sourceSet.extension<SourceSetStaticLinkageInfo>().link(dependency.sourceSet)
 

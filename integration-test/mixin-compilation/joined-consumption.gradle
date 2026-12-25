@@ -59,6 +59,9 @@ cloche.metadata.modId.set('joined_consumer')
 target.mixinPreapplication.set(enabled)
 target.loaderVersion.set('second')
 def c = target.main
+if (providers.gradleProperty('sourceForm').orNull == 'joined') {
+    apply from: 'sources-selection.gradle'
+}
 // Only the remote platform inputs are replaced; the original raw task identities and output Providers remain.
 configurations.configureEach {
     dependencies.removeIf { it.group == 'net.msrandom' && it.name in ['java-expect-actual-annotations', 'class-extension-annotations'] }

@@ -93,10 +93,13 @@ internal abstract class CompilationInternal : Compilation, Dependencies {
     abstract override val target: ClocheTargetInternal
         @Internal get
 
+    // Follow the same edges as mod dependencies, including declarations made after linkage.
+    val remapNamespaces = project.objects.domainObjectSet(String::class.java)
+
     val dependencyHandler: ClocheDependencyHandler by lazy(LazyThreadSafetyMode.NONE) {
         project.objects.newInstance<ScopedDependencyHandler>(target.minecraftVersion).also { handler ->
             var requests = 0
-            handler.registerRemapNamespace = { project.cloche.remapNamespaces.add(it) }
+            handler.registerRemapNamespace = { remapNamespaces.add(it) }
             handler.addRemapClasspath = { files ->
                 val owner = target as? MinecraftTargetInternal
                 require(owner != null && this === owner.main) {

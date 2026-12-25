@@ -131,14 +131,11 @@ internal abstract class FabricTargetImpl @Inject constructor(name: String) :
             }
         }
 
-        main.generateMetadataTask.configure {
-            clientMixinConfigs.from(client.mixins)
-        }
+        main.declareClientMixins(client)
 
         client
     }
 
-    // TODO Use FabricIncludedClient::mixins
     final override val includedClient: LazyConfigurableInternal<FabricIncludedClient> = project.lazyConfigurable {
         if (client.isConfiguredValue) {
             throw InvalidUserCodeException("Used 'includedClient' in target $name after already configuring client compilation")
@@ -162,7 +159,10 @@ internal abstract class FabricTargetImpl @Inject constructor(name: String) :
             }
         }
 
-        project.objects.newInstance<FabricIncludedClient>()
+        val included = project.objects.newInstance<FabricIncludedClient>()
+        main.declareClientMixins(included)
+
+        included
     }
 
     final override val data: LazyConfigurableInternal<FabricCompilationImpl> = project.lazyConfigurable {

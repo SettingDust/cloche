@@ -203,7 +203,10 @@ abstract class GenerateFabricModJson : DefaultTask() {
             entrypoints = entrypoints,
             languageAdapters = metadata.languageAdapters.get(),
             depends = depends,
+            recommends = recommends,
             suggests = suggests,
+            conflicts = conflicts,
+            breaks = breaks,
             custom = metadata.custom.get().mapValues { (_, value) -> convertToJsonFromSerializable(value) },
         )
 

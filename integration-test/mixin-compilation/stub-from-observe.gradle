@@ -58,7 +58,8 @@ expected.each { label, both ->
             }
         }
         doLast {
-            def members = fileTree(outputDirectory).files.collectMany { f -> new ZipFile(f).withCloseable { z ->
+            // A shared original archive can supply Widget without a generated class.
+            def members = stub.commonClasspath.files.collectMany { f -> new ZipFile(f).withCloseable { z ->
                 def e = z.getEntry('probe/Widget.class'); if (!e) return []
                 def node = new ClassNode(); new ClassReader(z.getInputStream(e)).accept(node, 0)
                 [node.methods*.name.findAll { it != '<init>' }.sort()]

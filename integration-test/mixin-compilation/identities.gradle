@@ -44,6 +44,13 @@ configurations.matching { it.name.endsWith('Api') || it.name == 'api' }.configur
     dependencies.removeIf { it.group == 'net.fabricmc' && it.name == 'fabric-loader' }
 }
 def lc = left.client.value.get()
+// This probe inspects project variants without running Minecraft producers.
+// Original archive selection reads those producers; stub reuse has dedicated execution tests.
+tasks.withType(net.msrandom.stubs.GenerateStubApi).configureEach { reuseIdenticalArtifacts.set(false) }
+configurations.matching { it.name == 'mappings' || it.name.endsWith('Mappings') }.configureEach {
+    dependencies.clear()
+    dependencies.add(project.dependencies.create(project.files('input/mappings.tiny')))
+}
 def compilations = [left.main, left.data.value.get(), left.getTest().value.get(), lc, lc.data.value.get(), lc.getTest().value.get()]
 if (common != null) {
     def cc = common.client.value.get()
@@ -58,6 +65,7 @@ def coordinate = { c ->
 def cap = { c -> "${c.group}:${c.name}:${c.version}".toString() }
 def withoutData = Attribute.of('earth.terrarium.cloche.withoutdata', Boolean)
 tasks.register('verifyIdentities') {
+    dependsOn(targets.collect { it.loadMappingsTask })
     doLast {
         def outgoing = []
         def requests = []
