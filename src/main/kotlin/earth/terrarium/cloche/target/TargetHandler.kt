@@ -9,7 +9,6 @@ import earth.terrarium.cloche.target.compilation.*
 import earth.terrarium.cloche.target.fabric.FabricTargetImpl
 import earth.terrarium.cloche.util.CLASSES_AND_RESOURCES_VARIANT_NAME
 import earth.terrarium.cloche.util.configureClassesAndResourcesVariant
-import earth.terrarium.cloche.util.optionalDir
 import earth.terrarium.cloche.util.withIdeaModule
 import earth.terrarium.cloche.util.withoutDataName
 import net.msrandom.minecraftcodev.core.MinecraftOperatingSystemAttribute
@@ -34,9 +33,9 @@ import org.gradle.api.attributes.Attribute
 import org.gradle.api.attributes.LibraryElements
 import org.gradle.api.file.RegularFile
 import org.gradle.api.provider.Provider
-import org.gradle.api.tasks.Copy
 import org.gradle.api.tasks.SourceSet
 import org.gradle.api.tasks.SourceSetContainer
+import org.gradle.api.tasks.Sync
 import org.gradle.api.tasks.compile.JavaCompile
 import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.gradle.jvm.toolchain.JavaToolchainService
@@ -298,22 +297,17 @@ internal fun handleTarget(target: MinecraftTargetInternal) {
         sourceSet.output.dir(mapOf("builtBy" to compilation.generateMetadataTask), compilation.metadataDirectory)
 
         val copyMixins =
-            projectContext.tasks.register<Copy>(
+            projectContext.tasks.register<Sync>(
                 lowerCamelCaseGradleName("copy", target.featureName, compilation.featureName, "mixins"),
             ) {
-                from(compilation.mixins)
+                from(compilation.packagedMixins)
 
-                destinationDir =
-                    projectContext.layout.buildDirectory
-                        .dir("mixins")
-                        .get()
-                        .optionalDir(target.namePath)
-                        .dir(compilation.namePath)
-                        .asFile
+                // A client compilation and its data/test compilations must own disjoint Sync outputs.
+                into(projectContext.layout.buildDirectory.dir("mixins/$name"))
             }
 
         projectContext.tasks.named<ProcessResources>(sourceSet.processResourcesTaskName) {
-            from(copyMixins.map(Copy::getDestinationDir))
+            from(copyMixins)
         }
 
         projectContext.withIdeaModule(sourceSet) {

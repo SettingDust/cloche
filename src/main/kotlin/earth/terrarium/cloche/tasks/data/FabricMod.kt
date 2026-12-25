@@ -24,6 +24,9 @@ data class FabricMod(
     val depends: Map<String, String>,
     val suggests: Map<String, String> = emptyMap(),
     val custom: Map<String, JsonElement> = emptyMap(),
+    val recommends: Map<String, String> = emptyMap(),
+    val conflicts: Map<String, String> = emptyMap(),
+    val breaks: Map<String, String> = emptyMap(),
 ) {
     @Serializable
     data class Person(
