@@ -522,6 +522,7 @@ internal abstract class TargetCompilation<T : MinecraftTargetInternal>
         final override val sourceSet: SourceSet = project.compilationSourceSet(_info.target, _info.name)
 
         val modOutputs: ConfigurableFileCollection = project.files(sourceSet.output)
+        internal val packagedMixins: ConfigurableFileCollection = project.files(mixins)
 
         val compileConfiguration = project.configurations.named(sourceSet.compileClasspathConfigurationName)
 
