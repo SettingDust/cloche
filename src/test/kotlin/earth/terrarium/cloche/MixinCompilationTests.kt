@@ -86,13 +86,10 @@ class MixinCompilationTests {
             if (form == "joined") {
                 val mappings = directory.resolve("input/mappings.tiny")
                 Files.writeString(mappings, Files.readString(mappings).replace("intermediary", "srg"))
-                val build = Files.readString(Path.of("integration-test/mixin-compilation/joined-consumption.gradle"))
-                Files.writeString(
+                Files.copy(
+                    Path.of("integration-test/mixin-compilation/joined-consumption.gradle"),
                     directory.resolve("build.gradle"),
-                    build.replace(
-                        "def c = target.main\n",
-                        "def c = target.main\napply from: 'sources-selection.gradle'\n",
-                    ),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
                 )
             } else {
                 Files.writeString(
