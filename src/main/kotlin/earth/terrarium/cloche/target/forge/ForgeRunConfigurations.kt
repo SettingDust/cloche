@@ -10,7 +10,6 @@ import earth.terrarium.cloche.api.target.TARGET_NAME_PATH_SEPARATOR
 import earth.terrarium.cloche.api.target.targetName
 import earth.terrarium.cloche.util.withIdeaModule
 import earth.terrarium.cloche.modId
-import earth.terrarium.cloche.target.LazyConfigurableInternal
 import earth.terrarium.cloche.target.lazyConfigurable
 import earth.terrarium.cloche.target.modOutputs
 import net.msrandom.minecraftcodev.core.utils.extension
@@ -24,6 +23,7 @@ import net.msrandom.minecraftcodev.runs.extractNativesTaskName
 import net.msrandom.minecraftcodev.runs.task.DownloadAssets
 import net.msrandom.minecraftcodev.runs.task.ExtractNatives
 import org.gradle.api.Action
+import org.gradle.api.InvalidUserCodeException
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.SourceSet
 import org.gradle.kotlin.dsl.named
@@ -133,10 +133,6 @@ internal abstract class ForgeRunConfigurations<T : ForgeLikeTargetImpl> @Inject 
             it.dependsOn(data)
         }
 
-        clientTest.onConfigured {
-            it.dependsOn(data)
-        }
-
         data
     }
 
@@ -186,17 +182,9 @@ internal abstract class ForgeRunConfigurations<T : ForgeLikeTargetImpl> @Inject 
             client.onConfigured {
                 it.dependsOn(data)
             }
-
-            clientTest.onConfigured {
-                it.dependsOn(data)
-            }
         }
 
         client.onConfigured {
-            it.dependsOn(clientData)
-        }
-
-        clientTest.onConfigured {
             it.dependsOn(clientData)
         }
 
@@ -219,7 +207,10 @@ internal abstract class ForgeRunConfigurations<T : ForgeLikeTargetImpl> @Inject 
         }.withCompilation(target, compilation) { quotedDescription(ForgeTarget::test.name) }
     }
 
-    override val clientTest: LazyConfigurableInternal<MinecraftRunConfiguration> = project.lazyConfigurable {
-        TODO()
+    override val clientTest = project.lazyConfigurable<MinecraftRunConfiguration> {
+        throw InvalidUserCodeException(
+            "Run configuration 'clientTest()' is unavailable for ${target.loaderName} target '${target.targetName ?: target.loaderName}'. " +
+                "The loader provides no client GameTest run. Use runs.test() for server GameTests or runs.client() for a regular client.",
+        )
     }
 }
