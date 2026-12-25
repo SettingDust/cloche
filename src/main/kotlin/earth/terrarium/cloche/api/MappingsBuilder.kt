@@ -148,6 +148,11 @@ class MappingsBuilder internal constructor(
         )
     }
 
+    /** Add source names for remapFrom without changing the platform or replacing default mappings. */
+    fun additional(dependency: Dependency) {
+        project.dependencies.add(configurationName, dependency)
+    }
+
     fun custom(dependency: Dependency) {
         officialIncompatible()
 

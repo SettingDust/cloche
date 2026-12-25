@@ -20,6 +20,8 @@ repositories {
     cloche.mavenFabric()
     cloche.librariesMinecraft()
     cloche.mavenForge()
+    cloche.mavenNeoforgedMeta()
+    cloche.mavenNeoforged()
     cloche.main()
 }
 
@@ -261,6 +263,19 @@ cloche {
             // Only target-a supplies the remap helper. The same fixture must resolve differently here.
         }
     }
+    neoforge('target-neoforge') {
+        minecraftVersion = '1.21.1'
+        loaderVersion = '21.1.228'
+        mixinPreapplication.set(true)
+        mappings { additional(project.dependencies.create(files('mappings/source-namespace-remap.tiny'))) }
+        dependencies {
+            modImplementation("earth.terrarium.cloche.snr.t014:fixture-default:${fixtureVersion}")
+            modImplementation(remapFrom(MappingNamespaces.SRG)(ordinaryFixtureSrgDependency))
+            implementation("earth.terrarium.cloche.snr.t014:fixture-ordinary-compile:${fixtureVersion}")
+            runtimeOnly("earth.terrarium.cloche.snr.t014:fixture-ordinary-runtime:${fixtureVersion}")
+            remapClasspath("earth.terrarium.cloche.snr.t014:fixture-remap-root:${fixtureVersion}")
+        }
+    }
 }
 
 configurations.configureEach {
@@ -270,15 +285,13 @@ configurations.configureEach {
     }
 }
 
-def mappingTasks = ['loadTargetAMappings', 'loadTargetBMappings'].collect { tasks.named(it) }
-def fixturePublicationTasks = subprojects.collect { it.tasks.named('publishFixturePublicationToMavenRepository') } + project(':fixture-srg').tasks.named('publishForgePatchedPublicationToMavenRepository')
+def fixturePublicationTasks = subprojects.collect { it.tasks.named('publishFixturePublicationToMavenRepository') }
+if (fixtureSrgDependency == forgePatchedFixtureSrgDependency) {
+    fixturePublicationTasks.add(project(':fixture-srg').tasks.named('publishForgePatchedPublicationToMavenRepository'))
+}
 // Minecraft resolution can cache a missing fixture before the verification actions run.
 tasks.matching { it.name.startsWith('resolveTarget') }.configureEach {
     mustRunAfter fixturePublicationTasks
-}
-def environmentTasks = tasks.matching { task ->
-    def name = task.name.toLowerCase()
-    name.contains('mappings') || (name.contains('remap') && name.contains('minecraft') && name.contains('intermediary'))
 }
 class NestedGradleBuild implements Serializable {
     private static final long serialVersionUID = 1L
@@ -314,6 +327,24 @@ def targetConfiguration = { String targetName, String suffix ->
     configurations.getByName("${prefix.uncapitalize()}${suffix.capitalize()}")
 }
 def targetACompileClasspath = targetConfiguration('target-a', 'compileClasspath')
+if (invalidCase == 'substitution') {
+    def runtime = targetConfiguration('target-a', 'runtimeClasspath')
+    targetACompileClasspath.resolutionStrategy.dependencySubstitution {
+        substitute(module('earth.terrarium.cloche.snr.t014:fixture-default')).using(project(':fixture-default'))
+    }
+    runtime.resolutionStrategy.dependencySubstitution {
+        substitute(module('earth.terrarium.cloche.snr.t014:fixture-srg')).using(project(':fixture-srg'))
+    }
+    tasks.register('resolveSubstitutions') {
+        dependsOn fixturePublicationTasks
+        doLast {
+            assert targetACompileClasspath.incoming.resolutionResult.allComponents.any {
+                it.id instanceof org.gradle.api.artifacts.component.ProjectComponentIdentifier && it.id.projectPath == ':fixture-default'
+            }
+            runtime.incoming.resolutionResult.allDependencies
+        }
+    }
+}
 def rawFixtureSrgJar = project(':fixture-srg').tasks.named('jar').flatMap { it.archiveFile }
 def runNested = { String taskName, Map properties, boolean expectFailure, List<String> required = [] ->
     def process = nestedBuild.start(taskName, properties)
@@ -347,7 +378,7 @@ def assertDirectNamedBytecode = { Configuration configuration ->
 def verifySourceNamespaceRemap = tasks.register('verifySourceNamespaceRemap') {
     group = 'verification'
     description = 'Publishes external fixtures and verifies mixed and edge-local source namespace remapping.'
-    dependsOn fixturePublicationTasks, environmentTasks
+    dependsOn fixturePublicationTasks, targetACompileClasspath
 
     doLast {
         def compileClasspath = targetConfiguration('target-a', 'compileClasspath')
@@ -386,25 +417,26 @@ def fixtureEntries(Configuration configuration) {
     }
 }
 
-def verifyNoAnalysisLeak(Configuration configuration) {
-    def names = fixtureModules(configuration)*.moduleVersion.id.name as Set
-    assert !names.contains('fixture-remap-root'):
-            "Analysis-only remapClasspath root leaked into ${configuration.name}: ${names}"
+def verifyNoAnalysisLeak(Configuration configuration, boolean helperDeclared = false) {
+    def forbidden = helperDeclared ? ['fixture-remap-root'] : ['fixture-remap-root', 'fixture-policy-helper']
+    def leaked = fixtureModules(configuration)*.moduleVersion.id.name.intersect(forbidden)
+    assert leaked.empty: "Analysis-only dependencies leaked into ${configuration.name}: ${leaked}"
 }
 
 ['verifyCompleteCompileInputs': 'targetACompileClasspath', 'verifyCompleteRuntimeInputs': 'targetARuntimeClasspath'].each { taskName, configurationName ->
     tasks.register(taskName) {
         group = 'verification'
-        dependsOn fixturePublicationTasks, environmentTasks
+        def configuration = configurations.getByName(configurationName)
+        dependsOn fixturePublicationTasks, configuration
         doLast {
-            def configuration = configurations.getByName(configurationName)
             def entries = fixtureEntries(configuration)
             assertDirectNamedBytecode(configuration)
             assert 'fixture/analysis/CompileOrdinary.class' in entries['fixture-ordinary-compile']
             if (configurationName.endsWith('RuntimeClasspath')) {
                 assert 'fixture/analysis/RuntimeOrdinary.class' in entries['fixture-ordinary-runtime']
             }
-            verifyNoAnalysisLeak(configuration)
+            // Fabric declares the helper separately on compileOnly.
+            verifyNoAnalysisLeak(configuration, configurationName == 'targetACompileClasspath')
         }
     }
 }
@@ -420,7 +452,7 @@ tasks.register('verifyRemapClasspathTransitivity') {
 
 tasks.register('verifyCompileClasspathAlignment') {
     group = 'verification'
-    dependsOn fixturePublicationTasks
+    dependsOn fixturePublicationTasks, targetACompileClasspath
     doLast {
         def compileVersion = fixtureModules(targetConfiguration('target-a', 'compileClasspath')).find { it.moduleVersion.id.name == 'fixture-policy-helper' }?.moduleVersion?.id?.version
         def remapVersion = fixtureModules(targetConfiguration('target-a', 'remapClasspath')).find { it.moduleVersion.id.name == 'fixture-policy-helper' }?.moduleVersion?.id?.version
@@ -475,8 +507,6 @@ tasks.register('verifyNoAnalysisOnlyLeakage') {
     group = 'verification'
     dependsOn tasks.named('verifyCompleteCompileInputs'), tasks.named('verifyCompleteRuntimeInputs')
     doLast {
-        verifyNoAnalysisLeak(targetConfiguration('target-a', 'compileClasspath'))
-        verifyNoAnalysisLeak(targetConfiguration('target-a', 'runtimeClasspath'))
         [configurations.targetAApiElements, configurations.targetARuntimeElements].each { configuration ->
             assert configuration.allDependencies.every { dependency -> dependency.name !in ['fixture-remap-root', 'fixture-policy-helper'] }
         }
@@ -486,7 +516,7 @@ tasks.register('verifyNoAnalysisOnlyLeakage') {
 
 tasks.register('verifyLateNamespaceFailure') {
     group = 'verification'
-    dependsOn fixturePublicationTasks, environmentTasks
+    dependsOn fixturePublicationTasks, targetACompileClasspath
     doLast {
         targetConfiguration('target-a', 'compileClasspath').files
         targetADependencies.modImplementation.add(targetADependencies.remapFrom('late-source')(fixtureSrgDependency))
@@ -495,7 +525,8 @@ tasks.register('verifyLateNamespaceFailure') {
 
 tasks.register('verifyMissingAnalysisInputArtifact') {
     group = 'verification'
-    dependsOn fixturePublicationTasks, mappingTasks, environmentTasks
+    def configuration = targetConfiguration('target-a', missingSource == 'ordinary-runtime' ? 'runtimeClasspath' : 'compileClasspath')
+    dependsOn fixturePublicationTasks, configuration
     doLast {
         def expectedNames = [
                 'ordinary-compile': ['compileOrdinarySrg', 'compileOrdinaryNamed'],
@@ -503,7 +534,6 @@ tasks.register('verifyMissingAnalysisInputArtifact') {
                 'remap-classpath' : ['remapLinkageSrg', 'remapLinkageNamed']
         ][missingSource]
         assert expectedNames: "Expected one controlled snrMissingSource variant, got ${missingSource}"
-        def configuration = targetConfiguration('target-a', missingSource == 'ordinary-runtime' ? 'runtimeClasspath' : 'compileClasspath')
         def bytes = fixtureClassBytes(configuration, 'fixture-srg', 'fixture/named/DirectNamed.class')
         assert containsBytecodeName(bytes, expectedNames[0]): "Missing ${missingSource} did not retain ${expectedNames[0]}"
         assert !containsBytecodeName(bytes, expectedNames[1]): "Missing ${missingSource} unexpectedly produced ${expectedNames[1]}"
@@ -527,6 +557,7 @@ def expectedInvalidCases = [
         verifyBlankRemapFromFailure          : [caseName: 'blank', taskName: 'help', identifiers: ['remapFrom source namespace must not be blank']],
         verifyNamedRemapFromFailure          : [caseName: 'named', taskName: 'help', identifiers: ['remapFrom("named") is a no-op']],
         verifyProjectDependencyFailure       : [caseName: 'project', taskName: 'help', identifiers: ['only supports external module dependencies', 'DefaultProjectDependency', 'srg']],
+    verifySubstitutedProjectFailure     : [caseName: 'substitution', taskName: 'resolveSubstitutions', identifiers: ['remapFrom("srg") requires an external module', 'targetARuntimeClasspath', "fixture-srg:${fixtureVersion}", "project ':fixture-srg'"]],
         verifyFileDependencyFailure          : [caseName: 'file', taskName: 'help', identifiers: ['Could not find method call()', 'file collection', 'RemapSourceNamespaceDependencyModifier']],
         verifyConflictingNamespacesFailure   : [caseName: 'conflict', taskName: 'verifySourceNamespaceRemap', identifiers: ['Conflicting remapFrom namespaces', "fixture-srg:${fixtureVersion}", 'official', 'srg']],
         verifyMissingMappingPathFailure      : [caseName: 'missing-mapping', taskName: 'verifySourceNamespaceRemap', identifiers: ['Missing remap mapping path', "fixture-child:${fixtureVersion}", 'missing-source -> named']],
@@ -550,7 +581,7 @@ tasks.register('verifyLateDeclarationFailure') {
 
 tasks.register('verifyRepeatedEqualRequest') {
     group = 'verification'
-    dependsOn fixturePublicationTasks, environmentTasks
+    dependsOn fixturePublicationTasks, targetACompileClasspath
     doLast {
         def requests = targetConfiguration('target-a', 'compileClasspath').incoming.resolutionResult.allDependencies.findAll {
             it instanceof ResolvedDependencyResult &&
@@ -571,9 +602,39 @@ tasks.register('verifySourceNamespaceRemapT015') {
             'verifyCompileClasspathAlignment', 'verifyDeclarationLocalPolicy', 'verifyInputSelfExclusion',
             'verifyNamedConsumedForm', 'verifyNoAnalysisOnlyLeakage', 'verifyRepeatedEqualRequest',
             'verifyMissingOrdinaryCompileInput', 'verifyMissingOrdinaryRuntimeInput', 'verifyMissingRemapClasspathInput',
-            'verifyBlankRemapFromFailure', 'verifyNamedRemapFromFailure', 'verifyProjectDependencyFailure',
+            'verifyBlankRemapFromFailure', 'verifyNamedRemapFromFailure', 'verifyProjectDependencyFailure', 'verifySubstitutedProjectFailure',
             'verifyFileDependencyFailure', 'verifyConflictingNamespacesFailure', 'verifyMissingMappingPathFailure',
             'verifyUnresolvedRemapClasspathFailure', 'verifyLateDeclarationFailure'
+}
+
+tasks.register('verifyNeoForgeSourceNamespaceRemap') {
+    group = 'verification'
+    dependsOn fixturePublicationTasks, 'preapplyTargetNeoforgeJoinedMixins',
+        configurations.targetNeoforgeCompileClasspath, configurations.targetNeoforgeRuntimeClasspath
+    description = 'Verifies explicit SRG remapping alongside unchanged NeoForge dependencies.'
+    doLast {
+        def applied = new groovy.json.JsonSlurper().parse(file('build/minecraft/target-neoforge/main/joined/applied-mixins.json'))
+        assert applied['neoforge.mixins.json'].containsAll(['BlockEntityTypeAccessor', 'MappedRegistryAccessor'])
+        def compileConfiguration = targetConfiguration('target-neoforge', 'compileClasspath')
+        def runtimeConfiguration = targetConfiguration('target-neoforge', 'runtimeClasspath')
+        def analysis = fixtureModules(targetConfiguration('target-neoforge', 'remapClasspath'))*.moduleVersion.id.name
+        assert analysis.containsAll(['fixture-remap-root', 'fixture-policy-helper'])
+        def original = layout.buildDirectory.file("fixture-repository/earth/terrarium/cloche/snr/t014/fixture-default/${fixtureVersion}/fixture-default-${fixtureVersion}.jar").get().asFile.canonicalFile
+        [compileConfiguration, runtimeConfiguration].each { configuration ->
+            assertDirectNamedBytecode(configuration)
+            // Check identity after remapping, before Mixin stripping produces its own JAR.
+            def ordinary = configuration.incoming.artifactView {
+                attributes.attribute(Attribute.of('earth.terrarium.cloche.mixinPreapplication', String), 'raw')
+                componentFilter { id ->
+                    id instanceof ModuleComponentIdentifier && id.group == 'earth.terrarium.cloche.snr.t014' && id.module == 'fixture-default'
+                }
+            }.files.singleFile
+            assert ordinary.canonicalFile == original: "${configuration.name} remapped the ordinary dependency: ${ordinary}"
+            def raw = fixtureClassBytes(configuration, 'fixture-default', 'fixture/intermediary/DefaultIntermediary.class')
+            assert containsBytecodeName(raw, 'defaultIntermediary')
+            verifyNoAnalysisLeak(configuration)
+        }
+    }
 }
 
 tasks.register('verifySourceNamespaceRemapT014T015') {
@@ -670,7 +731,7 @@ def javapOutput = { File jar, String className ->
 tasks.register('verifyForgePatchedMinecraftOutput') {
     group = 'verification'
     description = 'Verifies one Forge patched Minecraft helper variant for SNR-T022.'
-    dependsOn fixturePublicationTasks, environmentTasks, targetAPackageTasks
+    dependsOn fixturePublicationTasks, targetAPackageTasks
     inputs.file(forgePatchedPomFile).withPropertyName('forgePatchedPom')
     doLast {
         assert forgePatchedVariant in ['without-helper', 'with-helper']: "Set -PsnrForgePatchedVariant=without-helper or with-helper"
@@ -758,7 +819,7 @@ tasks.register('verifyForgePatchedMinecraftRemap') {
 tasks.register('verifyOverrideHierarchyRemap') {
     group = 'verification'
     description = 'Verifies the generated three-level override hierarchy remaps its SRG override declaration.'
-    dependsOn fixturePublicationTasks, environmentTasks
+    dependsOn fixturePublicationTasks
     inputs.file(rawFixtureSrgJar).withPropertyName('rawFixtureSrgJar')
     inputs.files(targetACompileClasspath).withPropertyName('targetACompileClasspath')
     doLast {
@@ -788,7 +849,7 @@ tasks.register('verifyOverrideHierarchyRemap') {
 tasks.register('verifySourceNamespaceRemapT016') {
     group = 'verification'
     description = 'Verifies independent Fabric loader environments and isolated named outputs.'
-    dependsOn fixturePublicationTasks, environmentTasks
+    dependsOn fixturePublicationTasks, targetResolvableConfigurations('target-a'), targetResolvableConfigurations('target-b')
     doLast {
         def loadersA = targetLoaderArtifacts('target-a')
         def loadersB = targetLoaderArtifacts('target-b')
@@ -824,9 +885,10 @@ tasks.register('verifySourceNamespaceRemapT016Cache') {
 tasks.register('verifySourceNamespaceRemapConfigurationCache') {
     group = 'verification'
     description = 'Configuration-cache smoke for the real-loader SNR graph.'
-    dependsOn fixturePublicationTasks, environmentTasks
+    dependsOn fixturePublicationTasks, 'preapplyTargetNeoforgeJoinedMixins'
     inputs.files(targetConfiguration('target-a', 'compileClasspath')).withPropertyName('targetACompileClasspath')
     inputs.files(targetConfiguration('target-b', 'compileClasspath')).withPropertyName('targetBCompileClasspath')
+    inputs.files(targetConfiguration('target-neoforge', 'compileClasspath')).withPropertyName('targetNeoForgeCompileClasspath')
     outputs.file(layout.buildDirectory.file('verification/source-namespace-remap-configuration-cache.txt'))
     doLast {
         outputs.files.singleFile.text = 'source-namespace-remap-configuration-cache-ok\n'
@@ -835,11 +897,5 @@ tasks.register('verifySourceNamespaceRemapConfigurationCache') {
 
 tasks.register('verifySourceNamespaceRemapT014T015T016') {
     group = 'verification'
-    dependsOn 'verifySourceNamespaceRemapT014T015', 'verifySourceNamespaceRemapT016', 'verifyForgePatchedMinecraftRemap'
-}
-
-tasks.configureEach {
-    if (name.startsWith('verify') && name != 'verifyMissingTargetEnvironmentRemovalBlocker') {
-        dependsOn mappingTasks
-    }
+    dependsOn 'verifySourceNamespaceRemapT014T015', 'verifySourceNamespaceRemapT016', 'verifyForgePatchedMinecraftRemap', 'verifyNeoForgeSourceNamespaceRemap'
 }

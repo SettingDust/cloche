@@ -229,6 +229,8 @@ internal abstract class FabricTargetImpl @Inject constructor(name: String) :
         main = registerCommonCompilation(SourceSet.MAIN_SOURCE_SET_NAME)
 
         project.dependencies.add(sourceSet.runtimeOnlyConfigurationName, project.files(generateMappingsArtifact.flatMap(Zip::getArchiveFile)))
+        // Compile transforms also analyze the runtime classpath. Schedule its mapping ZIP without exposing it to javac.
+        additionalRemapClasspath.builtBy(generateMappingsArtifact)
 
         commonLibrariesConfiguration.shouldResolveConsistentlyWith(project.configurations.getByName(sourceSet.runtimeClasspathConfigurationName))
 
