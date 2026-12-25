@@ -1,0 +1,42 @@
+name: PR regression
+
+"on":
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-regression-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          # Fixtures use 17, the shared tooling model uses 21, Gradle runs on 25.
+          java-version: |
+            17
+            21
+            25
+
+      - name: Run unit tests, plugin validation and integration regressions
+        run: >-
+          ./gradlew --stacktrace --no-configuration-cache --no-parallel --max-workers=2
+          "-Porg.gradle.java.installations.paths=$JAVA_HOME_17_X64,$JAVA_HOME_21_X64,$JAVA_HOME"
+          :test :validatePlugins :includeIdentityTest :dependencyRemapTest :sourceNamespaceRemapTest
+
+      # Cover five configuration probes in one TestKit build on each PR.
+      - name: Check Mixin configuration and assembly
+        run: >-
+          ./gradlew --stacktrace --no-configuration-cache --max-workers=2
+          "-Porg.gradle.java.installations.paths=$JAVA_HOME_17_X64,$JAVA_HOME_21_X64,$JAVA_HOME"
+          :mixinCompilationTest --tests earth.terrarium.cloche.MixinCompilationTests.configurationBoundariesAndAssembly
