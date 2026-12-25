@@ -200,6 +200,20 @@ tasks.register<Test>("dependencyRemapTest") {
     workingDir(layout.projectDirectory)
 }
 
+tasks.register<Exec>("sourceNamespaceRemapTest") {
+    group = "verification"
+    description = "Runs dependency namespace, mapping hierarchy, cache and Forge helper regressions."
+    workingDir(layout.projectDirectory.dir("integration-test/source-namespace-remap"))
+    val launcher = if (File.separatorChar == '\\') "gradlew.bat" else "gradlew"
+    executable = layout.projectDirectory.file(launcher).asFile.absolutePath
+    args("verifySourceNamespaceRemapT014T015T016", "--no-configuration-cache", "--no-parallel")
+    if (gradle.startParameter.isOffline) args("--offline")
+    for (option in listOf("paths", "auto-detect", "auto-download")) {
+        val key = "org.gradle.java.installations.$option"
+        providers.gradleProperty(key).orNull?.let { args("-P$key=$it") }
+    }
+}
+
 kotlin {
     jvmToolchain(25)
 }

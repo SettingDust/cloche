@@ -13,3 +13,5 @@ c	fixture/analysis/RuntimeOrdinary	fixture/analysis/RuntimeOrdinary	fixture/anal
 	m	()Ljava/lang/String;	runtimeOrdinaryOfficial	runtimeOrdinaryIntermediary	runtimeOrdinarySrg	runtimeOrdinaryNamed
 c	fixture/analysis/RemapLinkage	fixture/analysis/RemapLinkage	fixture/analysis/RemapLinkage	fixture/analysis/RemapLinkage
 	m	()Ljava/lang/String;	remapLinkageOfficial	remapLinkageIntermediary	remapLinkageSrg	remapLinkageNamed
+c	net/minecraftforge/common/extensions/IForgeBlock	net/minecraftforge/common/extensions/IForgeBlock	net/minecraftforge/common/extensions/IForgeBlock	net/minecraftforge/common/extensions/IForgeBlock
+	m	(Lnet/minecraft/world/level/block/state/BlockState;)Z	supportsExternalFaceHiding	supportsExternalFaceHiding	supportsExternalFaceHiding	supportsExternalFaceHidingNamed
