@@ -1,0 +1,82 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "earth.terrarium",
+    "module": "cloche-models",
+    "version": "0.2.20+terrarium.0.19.16",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.8.2"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.jvm.version": 21,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "cloche-models-0.2.20+terrarium.0.19.16.jar",
+          "url": "cloche-models-0.2.20+terrarium.0.19.16.jar",
+          "size": 17224,
+          "sha512": "88fccc67643a9a939b1c39623786870726c7d105751ab5d627e0f6b37bc239553415f9313e53e8ba68a4355aebe140cb1003e976d11f0e6b4f7aef5b89b4ce60",
+          "sha256": "10ff131857aee86297af06cb14d7223e0b62eb66848c90cce106f830af9ab9c4",
+          "sha1": "2cd47b9b9282e9a39490eaa2c477659919e736e4",
+          "md5": "efaeefd9bbf4699d38ee1147375efe85"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.jvm.version": 21,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "cloche-models-0.2.20+terrarium.0.19.16.jar",
+          "url": "cloche-models-0.2.20+terrarium.0.19.16.jar",
+          "size": 17224,
+          "sha512": "88fccc67643a9a939b1c39623786870726c7d105751ab5d627e0f6b37bc239553415f9313e53e8ba68a4355aebe140cb1003e976d11f0e6b4f7aef5b89b4ce60",
+          "sha256": "10ff131857aee86297af06cb14d7223e0b62eb66848c90cce106f830af9ab9c4",
+          "sha1": "2cd47b9b9282e9a39490eaa2c477659919e736e4",
+          "md5": "efaeefd9bbf4699d38ee1147375efe85"
+        }
+      ]
+    }
+  ]
+}
