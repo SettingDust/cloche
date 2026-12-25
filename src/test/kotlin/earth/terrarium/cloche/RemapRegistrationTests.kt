@@ -27,6 +27,11 @@ class RemapRegistrationTests {
                     loaderVersion = '0.16.10'
                     dependencies { modImplementation(remapFrom('privateB')('test:beta:1')) }
                 }
+                fabric('nativeFabric') {
+                    minecraftVersion = '26.1.2'
+                    loaderVersion = '0.19.2'
+                    dependencies { modImplementation(remapFrom('srg')('test:legacy:1')) }
+                }
             }
             tasks.withType(JavaCompile).configureEach { options.release.set(17) }
             afterEvaluate { late.modImplementation.add(late.remapFrom('privateA')('test:alpha:1')) }
@@ -45,6 +50,7 @@ class RemapRegistrationTests {
             mapOf(
                 "compilation:alpha" to listOf("intermediary", "privateA", "shared"),
                 "compilation:beta" to listOf("intermediary", "privateB", "shared"),
+                "compilation:nativeFabric" to listOf("shared", "srg"),
             ),
             registrations.groupBy({ it.first }, { it.second }).mapValues { it.value.sorted() },
             report,
